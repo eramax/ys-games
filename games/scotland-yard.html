@@ -755,7 +755,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       <li><strong style="color:var(--gold)">القبض:</strong> إذا هبط محقق على محطة السيد X — فاز المحققون. إن حُوصر بلا حركة قانونية — فازوا أيضاً.</li>
       <li><strong style="color:var(--gold)">لعب جماعي:</strong> من القائمة اختر «لعب جماعي» → أنشئ غرفة → انسخ <strong style="color:var(--gold-soft)">رابط المشاركة</strong> وابعثه للأصدقاء. المقاعد الفارغة تُملأ بالذكاء الاصطناعي. يمكن أيضاً التدريب منفرداً كسيد X أو محقق.</li>
     </ul>
-    <p style="text-align:center;font-size:.78rem;color:var(--text-muted)">خريطة حقيقية لوسط القاهرة (OSM) مع حدائق ومسارات. عند الحركة: تصل المركبة، يصعد الشخص، تتحرك، ثم ينزل.</p>
+    <p style="text-align:center;font-size:.78rem;color:var(--text-muted)">مدينة القاهرة ثلاثية الأبعاد: مبانٍ، نيل، شوارع. عند الحركة: تصل المركبة، يفتح الباب، يصعد الشخص، تنطلق، ثم ينزل. الصوت مكتوم افتراضياً.</p>
     <div class="close-row">
       <button type="button" class="btn-main btn-gold" id="btn-help-close" style="width:100%">حسناً</button>
     </div>
@@ -1006,8 +1006,12 @@ function mountMapView() {
   }
   mapView = createMapView(canvas, map);
   mapView.setOnStationClick(onStationTap);
-  // Debug/test helper for automation
   window.__syMap = mapView;
+  // When 3D scene finishes loading, re-render pieces at stations
+  mapView.ready?.then?.(() => {
+    mapView.fitToHost();
+    renderAll();
+  });
   return mapView;
 }
 
@@ -1020,10 +1024,6 @@ function enterGame() {
   mountMapView();
   renderAll();
   scheduleAiOrWait();
-  requestAnimationFrame(() => {
-    // Full city view — no auto zoom-in on the player
-    mapView?.fitToHost();
-  });
 }
 
 function isHumanTurn() {
