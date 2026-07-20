@@ -1270,7 +1270,11 @@ export function createMapView(host, map) {
     let didDrag = false;
     el.addEventListener('pointerdown', (e) => {
       if (minimapDrag) return;
-      el.setPointerCapture(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (_) {
+        /* ignore */
+      }
       dragging = true;
       didDrag = false;
       dragMode = e.button === 2 || e.shiftKey ? 'orbit' : 'pan';
