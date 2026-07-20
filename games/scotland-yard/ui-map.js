@@ -367,11 +367,14 @@ export function createMapView(host, map) {
 
   function fitToHost() {
     resize();
+    // Show a playable slice of the city (not the entire square at once)
     const zx = cssW / worldW;
     const zy = cssH / worldH;
-    zoom = Math.min(zx, zy) * 0.98;
+    const fitAll = Math.min(zx, zy) * 0.98;
+    zoom = clamp(Math.max(fitAll * 2.4, 1.15), 0.55, 2.8);
     camX = minX + worldW / 2 - cssW / (2 * zoom);
     camY = minY + worldH / 2 - cssH / (2 * zoom);
+    clampCam();
   }
 
   function screenToWorld(sx, sy) {
@@ -526,8 +529,8 @@ export function createMapView(host, map) {
     };
     setCaption(p.journey.caption);
     audio.engineStart(ticket === 'black' ? 'taxi' : ticket);
-    // zoom in on departure
-    focusOn(start.x, start.y, Math.max(zoom, 1.55));
+    // zoom in close for boarding drama
+    focusOn(start.x, start.y, Math.max(zoom, 2.1));
     followTarget = { x: start.x, y: start.y };
   }
 
@@ -677,8 +680,8 @@ export function createMapView(host, map) {
       j.boarded = true;
       p.walking = false;
       followTarget = { x: pt.x, y: pt.y };
-      const targetZ = 1.65;
-      zoom += (targetZ - zoom) * 0.04;
+      const targetZ = 2.0;
+      zoom += (targetZ - zoom) * 0.05;
       focusOn(pt.x, pt.y);
       if (elapsed >= j.dRide) {
         audio.stopEngineLoop();
@@ -775,7 +778,9 @@ export function createMapView(host, map) {
   function drawHuman(c, x, y, color, isX, facing = 0, scale = 1, walking = false, walkPhase = 0) {
     c.save();
     c.translate(x, y);
-    c.scale(scale, scale);
+    // Base characters larger so they read on the real map
+    const s = scale * 1.85;
+    c.scale(s, s);
     // soft shadow
     c.fillStyle = 'rgba(0,0,0,0.35)';
     c.beginPath();
@@ -876,6 +881,7 @@ export function createMapView(host, map) {
     c.save();
     c.translate(x, y);
     c.rotate(angle + Math.PI / 2);
+    c.scale(1.55, 1.55);
     const door = clamp(doorOpen, 0, 1);
 
     // shadow
@@ -1034,57 +1040,64 @@ export function createMapView(host, map) {
   }
 
   function drawStationMarker(s, hl, sel) {
-    const r = hl ? 11 : 8;
-    // platform disc
+    const r = hl ? 14 : 10;
+    // platform disc with shadow
     ctx.beginPath();
-    ctx.arc(s.x, s.y, r + 3, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(8,12,22,0.55)';
+    ctx.arc(s.x + 1, s.y + 2, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fill();
     ctx.beginPath();
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = hl ? 'rgba(240,213,106,0.35)' : 'rgba(255,255,255,0.12)';
+    ctx.fillStyle = hl ? 'rgba(250,220,80,0.55)' : 'rgba(15,22,38,0.78)';
     ctx.fill();
-    ctx.lineWidth = hl || sel ? 2.6 : 1.6;
-    ctx.strokeStyle = hl || sel ? '#f0d56a' : 'rgba(212,175,55,0.75)';
+    ctx.lineWidth = hl || sel ? 3 : 2;
+    ctx.strokeStyle = hl || sel ? '#ffe566' : 'rgba(230,200,100,0.9)';
     ctx.stroke();
     if (hl) {
       ctx.beginPath();
-      ctx.arc(s.x, s.y, r + 6 + Math.sin(performance.now() / 180) * 1.5, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(240,213,106,0.5)';
-      ctx.lineWidth = 2;
+      ctx.arc(s.x, s.y, r + 8 + Math.sin(performance.now() / 180) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,220,80,0.55)';
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
-    ctx.fillStyle = '#fff8e7';
-    ctx.font = `800 ${hl ? 9 : 8}px Cairo,sans-serif`;
+    ctx.fillStyle = '#fffdf5';
+    ctx.font = `800 ${hl ? 11 : 10}px Cairo,sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(s.id), s.x, s.y);
-    if (zoom > 0.85) {
-      ctx.fillStyle = 'rgba(255,245,220,0.92)';
-      ctx.font = '700 8px Cairo,sans-serif';
-      ctx.fillText(s.nameAr || '', s.x, s.y + r + 9);
+    // name label with pill
+    if (zoom > 0.9) {
+      const label = s.nameAr || '';
+      ctx.font = '700 10px Cairo,sans-serif';
+      const tw = ctx.measureText(label).width;
+      const ly = s.y + r + 12;
+      ctx.fillStyle = 'rgba(8,12,22,0.72)';
+      roundRect(ctx, s.x - tw / 2 - 5, ly - 7, tw + 10, 14, 6);
+      ctx.fill();
+      ctx.fillStyle = '#f5e6b0';
+      ctx.fillText(label, s.x, ly);
     }
   }
 
   function drawPathways() {
-    // soft walkable glow under taxi roads
+    // Subtle route hints on top of real streets (not thick neon lines)
     for (const e of edges) {
       ctx.save();
       ctx.lineCap = 'round';
       if (e.mode === 'taxi') {
-        ctx.strokeStyle = 'rgba(245,197,24,0.22)';
-        ctx.lineWidth = 7;
-      } else if (e.mode === 'bus') {
-        ctx.strokeStyle = 'rgba(31,157,102,0.35)';
-        ctx.lineWidth = 5;
-      } else if (e.mode === 'metro') {
-        ctx.strokeStyle = 'rgba(220,61,61,0.4)';
+        ctx.strokeStyle = 'rgba(245,197,24,0.14)';
         ctx.lineWidth = 4;
-        ctx.setLineDash([10, 6]);
-      } else if (e.mode === 'river') {
-        ctx.strokeStyle = 'rgba(56,160,220,0.4)';
-        ctx.lineWidth = 5;
+      } else if (e.mode === 'bus') {
+        ctx.strokeStyle = 'rgba(31,157,102,0.22)';
+        ctx.lineWidth = 3.5;
+      } else if (e.mode === 'metro') {
+        ctx.strokeStyle = 'rgba(220,61,61,0.28)';
+        ctx.lineWidth = 3;
         ctx.setLineDash([8, 5]);
+      } else if (e.mode === 'river') {
+        ctx.strokeStyle = 'rgba(56,160,220,0.25)';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([6, 4]);
       }
       ctx.beginPath();
       ctx.moveTo(e.ax, e.ay);
@@ -1235,10 +1248,10 @@ export function createMapView(host, map) {
     // Real Cairo basemap
     if (basemapReady) {
       ctx.drawImage(basemap, 0, 0, BW, BH);
-      // slight night vignette
-      const vg = ctx.createRadialGradient(BW / 2, BH / 2, BW * 0.2, BW / 2, BH / 2, BW * 0.75);
+      // light vignette only — keep streets readable
+      const vg = ctx.createRadialGradient(BW / 2, BH / 2, BW * 0.35, BW / 2, BH / 2, BW * 0.85);
       vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, 'rgba(5,10,20,0.35)');
+      vg.addColorStop(1, 'rgba(5,10,20,0.18)');
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, BW, BH);
     } else {
@@ -1429,7 +1442,7 @@ export function createMapView(host, map) {
   function focusStation(id, animate = true) {
     const s = stationsById.get(id);
     if (!s) return;
-    const z = clamp(Math.max(zoom, 1.25), 1.25, 2.4);
+    const z = clamp(Math.max(zoom, 1.85), 1.85, 2.6);
     if (!animate) {
       focusOn(s.x, s.y, z, true);
       return;

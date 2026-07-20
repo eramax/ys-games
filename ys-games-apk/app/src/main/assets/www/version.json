@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "baseUrl": "https://ys-games.vercel.app/",
   "files": [
     "index.html",
