@@ -18,6 +18,7 @@ copy games/millionaire-questions.json
 copy games/resturant.html
 copy games/scotland-yard.html
 copy games/scotland-yard/cairo-map.json
+copy games/scotland-yard/cairo-basemap.jpg
 copy games/scotland-yard/engine.js
 copy games/scotland-yard/ai.js
 copy games/scotland-yard/net.js

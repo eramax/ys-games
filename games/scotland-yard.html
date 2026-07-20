@@ -755,7 +755,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
       <li><strong style="color:var(--gold)">القبض:</strong> إذا هبط محقق على محطة السيد X — فاز المحققون. إن حُوصر بلا حركة قانونية — فازوا أيضاً.</li>
       <li><strong style="color:var(--gold)">لعب جماعي:</strong> من القائمة اختر «لعب جماعي» → أنشئ غرفة → انسخ <strong style="color:var(--gold-soft)">رابط المشاركة</strong> وابعثه للأصدقاء. المقاعد الفارغة تُملأ بالذكاء الاصطناعي. يمكن أيضاً التدريب منفرداً كسيد X أو محقق.</li>
     </ul>
-    <p style="text-align:center;font-size:.78rem;color:var(--text-muted)">الخريطة تخطيطية لليل القاهرة — اسحب للتحريك واقرص/ازر للتكبير.</p>
+    <p style="text-align:center;font-size:.78rem;color:var(--text-muted)">خريطة حقيقية لوسط القاهرة (OSM) مع حدائق ومسارات. عند الحركة: تصل المركبة، يصعد الشخص، تتحرك، ثم ينزل.</p>
     <div class="close-row">
       <button type="button" class="btn-main btn-gold" id="btn-help-close" style="width:100%">حسناً</button>
     </div>
@@ -801,6 +801,7 @@ import {
   SEAT_ROLES,
 } from './scotland-yard/net.js';
 
+// Fallback delay; prefer waiting until mapView.isAnimating() is false
 const AI_DELAY_MS = 900;
 const COLOR_AR = Object.freeze({
   blue: 'الأزرق',
@@ -1562,18 +1563,26 @@ function scheduleAiOrWait() {
 
   setAiBadge(true);
   busy = true;
-  aiTimer = setTimeout(() => {
-    try {
-      runAiStep();
-    } catch (err) {
-      console.error(err);
-      toast('خطأ في دور الذكاء الاصطناعي');
-    } finally {
-      busy = false;
-      renderAll();
-      scheduleAiOrWait();
+  const runWhenReady = () => {
+    // Wait until boarding/ride/alight animations finish
+    if (mapView?.isAnimating?.()) {
+      aiTimer = setTimeout(runWhenReady, 200);
+      return;
     }
-  }, AI_DELAY_MS);
+    aiTimer = setTimeout(() => {
+      try {
+        runAiStep();
+      } catch (err) {
+        console.error(err);
+        toast('خطأ في دور الذكاء الاصطناعي');
+      } finally {
+        busy = false;
+        renderAll();
+        scheduleAiOrWait();
+      }
+    }, AI_DELAY_MS);
+  };
+  runWhenReady();
 }
 
 function runAiStep() {

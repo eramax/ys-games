@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "baseUrl": "https://ys-games.vercel.app/",
   "files": [
     "index.html",
@@ -13,6 +13,7 @@
     "games/resturant.html",
     "games/scotland-yard.html",
     "games/scotland-yard/cairo-map.json",
+    "games/scotland-yard/cairo-basemap.jpg",
     "games/scotland-yard/engine.js",
     "games/scotland-yard/ai.js",
     "games/scotland-yard/net.js",
