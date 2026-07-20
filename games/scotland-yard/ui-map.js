@@ -52,7 +52,7 @@ function createSyAudio() {
   let ctx = null;
   let ambientNodes = null;
   let engineNodes = null;
-  let muted = false;
+  let muted = true; // default muted — user must unmute
 
   function ac() {
     if (!ctx) {
@@ -108,6 +108,9 @@ function createSyAudio() {
     setMuted(m) {
       muted = !!m;
       if (muted) this.stopAmbient();
+    },
+    isMuted() {
+      return muted;
     },
     doorOpen() {
       tone(420, 0.12, 'triangle', 0.06);
@@ -250,7 +253,7 @@ export function createMapView(host, map) {
   const ctx = canvas.getContext('2d');
 
   const tip = document.createElement('div');
-  tip.textContent = 'خريطة حقيقية لوسط القاهرة · اسحب · كبّر · الخريطة المصغّرة ↙';
+  tip.textContent = 'اسحب الخريطة · عجلة للتكبير · اسحب المصغّرة للتنقل ↙';
   tip.style.cssText =
     'position:absolute;top:8px;right:8px;z-index:3;font:700 11px Cairo,sans-serif;color:rgba(232,212,139,.9);background:rgba(8,12,22,.78);border:1px solid rgba(212,175,55,.3);padding:6px 12px;border-radius:999px;pointer-events:none;max-width:70vw;';
   host.appendChild(tip);
@@ -262,13 +265,31 @@ export function createMapView(host, map) {
   host.appendChild(caption);
 
   const audio = createSyAudio();
-  // Unlock audio + ambient on first pointer
+  // Prepare AudioContext on first gesture (stays muted until user unmutes)
   const unlockAudio = () => {
     audio.unlock();
-    audio.startAmbient();
     host.removeEventListener('pointerdown', unlockAudio);
   };
   host.addEventListener('pointerdown', unlockAudio);
+
+  // Mute toggle (default muted)
+  const muteBtn = document.createElement('button');
+  muteBtn.type = 'button';
+  muteBtn.className = 'sy-mute-btn';
+  muteBtn.setAttribute('aria-label', 'كتم الصوت');
+  muteBtn.textContent = '🔇 مكتوم';
+  muteBtn.style.cssText =
+    'position:absolute;top:8px;left:8px;z-index:5;font:800 12px Cairo,sans-serif;color:#e8d48b;background:rgba(8,12,22,.82);border:1px solid rgba(212,175,55,.35);padding:6px 12px;border-radius:999px;cursor:pointer;';
+  muteBtn.onclick = (e) => {
+    e.stopPropagation();
+    audio.unlock();
+    const next = !audio.isMuted();
+    audio.setMuted(next);
+    if (!next) audio.startAmbient();
+    else audio.stopAmbient();
+    muteBtn.textContent = next ? '🔇 مكتوم' : '🔊 صوت';
+  };
+  host.appendChild(muteBtn);
 
   const stationsById = new Map(map.stations.map((s) => [s.id, s]));
   const worldOf = (s) => ({ x: s.x, y: s.y }); // already pixel coords on basemap
@@ -367,11 +388,10 @@ export function createMapView(host, map) {
 
   function fitToHost() {
     resize();
-    // Show a playable slice of the city (not the entire square at once)
+    // Show the full city square — no auto zoom-in
     const zx = cssW / worldW;
     const zy = cssH / worldH;
-    const fitAll = Math.min(zx, zy) * 0.98;
-    zoom = clamp(Math.max(fitAll * 2.4, 1.15), 0.55, 2.8);
+    zoom = Math.min(zx, zy) * 0.98;
     camX = minX + worldW / 2 - cssW / (2 * zoom);
     camY = minY + worldH / 2 - cssH / (2 * zoom);
     clampCam();
@@ -528,10 +548,9 @@ export function createMapView(host, map) {
       caption: captionFor(ticket, key),
     };
     setCaption(p.journey.caption);
-    audio.engineStart(ticket === 'black' ? 'taxi' : ticket);
-    // zoom in close for boarding drama
-    focusOn(start.x, start.y, Math.max(zoom, 2.1));
-    followTarget = { x: start.x, y: start.y };
+    if (!audio.isMuted()) audio.engineStart(ticket === 'black' ? 'taxi' : ticket);
+    // Do not auto-zoom — user controls camera; optional soft pan only
+    followTarget = null;
   }
 
   function captionFor(ticket, key) {
@@ -576,12 +595,11 @@ export function createMapView(host, map) {
       p.walking = false;
       j.person.x = p.x;
       j.person.y = p.y;
-      followTarget = { x: start.x, y: start.y };
       if (elapsed >= j.dWait) {
         j.phase = 'door_open';
         j.t0 = now;
         j.dDoor = 450;
-        audio.doorOpen();
+        if (!audio.isMuted()) audio.doorOpen();
         setCaption(
           j.ticket === 'metro'
             ? 'أبواب المترو تُفتح…'
@@ -629,17 +647,16 @@ export function createMapView(host, map) {
       j.boarded = u > 0.9;
       // footsteps
       if (p.walking && now - (j.lastFoot || 0) > 220) {
-        audio.footstep();
+        if (!audio.isMuted()) audio.footstep();
         j.lastFoot = now;
       }
-      followTarget = { x: (p.x + j.vehicle.x) / 2, y: (p.y + j.vehicle.y) / 2 };
       if (elapsed >= j.dBoard) {
         j.phase = 'door_close';
         j.t0 = now;
         j.dDoor = 400;
         j.boarded = true;
         p.walking = false;
-        audio.doorClose();
+        if (!audio.isMuted()) audio.doorClose();
         setCaption('الباب يُغلق…');
       }
       return;
@@ -653,8 +670,10 @@ export function createMapView(host, map) {
         j.phase = 'ride';
         j.t0 = now;
         j.vehicle.doorOpen = 0;
-        audio.startEngineLoop(j.ticket === 'black' ? 'taxi' : j.ticket);
-        if (j.ticket === 'taxi') audio.horn();
+        if (!audio.isMuted()) {
+          audio.startEngineLoop(j.ticket === 'black' ? 'taxi' : j.ticket);
+          if (j.ticket === 'taxi') audio.horn();
+        }
         setCaption(
           j.ticket === 'metro'
             ? 'المترو ينطلق في القاهرة…'
@@ -679,16 +698,13 @@ export function createMapView(host, map) {
       j.person.y = p.y;
       j.boarded = true;
       p.walking = false;
-      followTarget = { x: pt.x, y: pt.y };
-      const targetZ = 2.0;
-      zoom += (targetZ - zoom) * 0.05;
-      focusOn(pt.x, pt.y);
+      // no auto zoom / follow — user pans via map or minimap
       if (elapsed >= j.dRide) {
         audio.stopEngineLoop();
         j.phase = 'door_open2';
         j.t0 = now;
         j.dDoor = 450;
-        audio.doorOpen();
+        if (!audio.isMuted()) audio.doorOpen();
         setCaption('وصل — الأبواب تُفتح…');
       }
       return;
@@ -723,11 +739,9 @@ export function createMapView(host, map) {
       p.walking = u > 0.1 && u < 0.95;
       p.walkPhase = (p.walkPhase || 0) + 0.35;
       if (p.walking && now - (j.lastFoot || 0) > 220) {
-        audio.footstep();
+        if (!audio.isMuted()) audio.footstep();
         j.lastFoot = now;
       }
-      followTarget = { x: p.x, y: p.y };
-      focusOn(end.x, end.y, Math.max(zoom, 1.5));
       if (elapsed >= j.dAlight) {
         j.phase = 'door_close2';
         j.t0 = now;
@@ -737,7 +751,7 @@ export function createMapView(host, map) {
         p.sid = j.to;
         p.x = px1;
         p.y = py1;
-        audio.doorClose();
+        if (!audio.isMuted()) audio.doorClose();
         setCaption('الباب يُغلق…');
       }
       return;
@@ -762,7 +776,6 @@ export function createMapView(host, map) {
       j.vehicle.y = end.y - 6 + 25 * u;
       j.vehicle.angle = 0.25;
       j.vehicle.visible = u < 0.92;
-      followTarget = { x: end.x, y: end.y };
       if (elapsed >= j.dLeave) {
         p.journey = null;
         p.sid = j.to;
@@ -1228,14 +1241,7 @@ export function createMapView(host, map) {
       if (pieces[k].journey) updateJourney(pieces[k], now);
     }
 
-    // smooth camera follow
-    if (followTarget) {
-      const tx = followTarget.x - cssW / (2 * zoom);
-      const ty = followTarget.y - cssH / (2 * zoom);
-      camX += (tx - camX) * 0.12;
-      camY += (ty - camY) * 0.12;
-      clampCam();
-    }
+    // No auto camera follow / zoom — user controls view via pan, wheel, minimap
 
     ctx.clearRect(0, 0, cssW, cssH);
     ctx.fillStyle = '#0a1020';
@@ -1339,16 +1345,49 @@ export function createMapView(host, map) {
     raf = requestAnimationFrame(draw);
   }
 
+  let minimapDrag = false;
+
+  function panToMinimapClient(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const mm = minimapRect();
+    // Allow slight outside drag while still controlling minimap
+    const u = clamp((sx - mm.x) / mm.w, 0, 1);
+    const v = clamp((sy - mm.y) / mm.h, 0, 1);
+    // Center main camera on that world point
+    const wx = minX + u * worldW;
+    const wy = minY + v * worldH;
+    camX = wx - cssW / (2 * zoom);
+    camY = wy - cssH / (2 * zoom);
+    clampCam();
+    followTarget = null;
+  }
+
+  function hitMinimap(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const mm = minimapRect();
+    return sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h;
+  }
+
   // Pointer handlers
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragMoved = false;
     dragStart = { x: e.clientX, y: e.clientY };
+    minimapDrag = hitMinimap(e.clientX, e.clientY);
+    if (minimapDrag) {
+      panToMinimapClient(e.clientX, e.clientY);
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
     if (pointers.size === 1) {
       panLast = { x: e.clientX, y: e.clientY };
       canvas.style.cursor = 'grabbing';
-      followTarget = null; // user takes camera
+      followTarget = null;
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
       pinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1357,8 +1396,15 @@ export function createMapView(host, map) {
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pointers.has(e.pointerId) && !minimapDrag) return;
+    if (pointers.has(e.pointerId)) {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (minimapDrag) {
+      dragMoved = true;
+      panToMinimapClient(e.clientX, e.clientY);
+      return;
+    }
     if (dragStart) {
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
@@ -1386,28 +1432,28 @@ export function createMapView(host, map) {
   });
 
   function endPtr(e) {
+    if (minimapDrag) {
+      panToMinimapClient(e.clientX, e.clientY);
+      minimapDrag = false;
+      pointers.delete(e.pointerId);
+      panLast = null;
+      dragStart = null;
+      canvas.style.cursor = 'grab';
+      return;
+    }
     if (pointers.size === 1 && !dragMoved && dragStart) {
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
-      const mm = minimapRect();
-      if (sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h) {
-        const u = (sx - mm.x) / mm.w;
-        const v = (sy - mm.y) / mm.h;
-        camX = minX + u * worldW - cssW / (2 * zoom);
-        camY = minY + v * worldH - cssH / (2 * zoom);
-        clampCam();
-        followTarget = null;
-      } else {
-        const id = stationAt(sx, sy);
-        if (id != null && typeof onStationClick === 'function') onStationClick(id);
-      }
+      const id = stationAt(sx, sy);
+      if (id != null && typeof onStationClick === 'function') onStationClick(id);
     }
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
       panLast = null;
       canvas.style.cursor = 'grab';
       dragStart = null;
+      minimapDrag = false;
     } else if (pointers.size === 1) {
       const only = [...pointers.values()][0];
       panLast = { x: only.x, y: only.y };
@@ -1440,22 +1486,22 @@ export function createMapView(host, map) {
   }
 
   function focusStation(id, animate = true) {
+    // Pan only — never change zoom (user request: no auto zoom-in)
     const s = stationsById.get(id);
     if (!s) return;
-    const z = clamp(Math.max(zoom, 1.85), 1.85, 2.6);
+    const toX = s.x - cssW / (2 * zoom);
+    const toY = s.y - cssH / (2 * zoom);
     if (!animate) {
-      focusOn(s.x, s.y, z, true);
+      camX = toX;
+      camY = toY;
+      clampCam();
       return;
     }
-    const from = { zoom, camX, camY };
-    const toZ = z;
-    const toX = s.x - cssW / (2 * toZ);
-    const toY = s.y - cssH / (2 * toZ);
+    const from = { camX, camY };
     const t0 = performance.now();
     function step(now) {
-      const u = clamp((now - t0) / 320, 0, 1);
+      const u = clamp((now - t0) / 280, 0, 1);
       const e = easeOut(u);
-      zoom = from.zoom + (toZ - from.zoom) * e;
       camX = from.camX + (toX - from.camX) * e;
       camY = from.camY + (toY - from.camY) * e;
       clampCam();

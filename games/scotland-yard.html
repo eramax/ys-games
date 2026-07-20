@@ -1021,14 +1021,8 @@ function enterGame() {
   renderAll();
   scheduleAiOrWait();
   requestAnimationFrame(() => {
+    // Full city view — no auto zoom-in on the player
     mapView?.fitToHost();
-    const view = projectPublicState(state, localRole);
-    // Start zoomed on the local player so the city and people are readable
-    if (localRole === 'x' && view.mrX?.pos != null) mapView.focusStation(view.mrX.pos, true);
-    else if (DETECTIVE_COLORS.includes(localRole)) {
-      const p = view.detectives?.[localRole]?.pos;
-      if (p != null) mapView.focusStation(p, true);
-    }
   });
 }
 
