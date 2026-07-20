@@ -1,11 +1,12 @@
 /**
  * Scotland Yard · Cairo — real basemap + human boarding vehicles.
  *
- * Players are drawn as people. On a move:
- *  1) vehicle arrives at station
- *  2) person walks to door and boards
- *  3) vehicle drives along the pathway (camera follows)
- *  4) person gets off at destination, vehicle leaves
+ * Players are people with walking cycles. On a move:
+ *  1) vehicle arrives (door closed)
+ *  2) door opens, person walks (leg cycle), boards, door closes
+ *  3) vehicle drives (engine/metro sounds, camera follows)
+ *  4) door opens, person alights (walk cycle), door closes, vehicle leaves
+ * Ambient city noise plays in the background.
  */
 
 const DET_COLORS = Object.freeze({
@@ -46,6 +47,188 @@ function easeOut(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+/** Lightweight WebAudio SFX + ambient (no asset files). */
+function createSyAudio() {
+  let ctx = null;
+  let ambientNodes = null;
+  let engineNodes = null;
+  let muted = false;
+
+  function ac() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  function tone(freq, dur, type = 'square', vol = 0.08, at = 0) {
+    const c = ac();
+    if (!c || muted) return;
+    const t0 = c.currentTime + at;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    g.connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.02);
+  }
+
+  function noiseBurst(dur, vol = 0.04, filterFreq = 800) {
+    const c = ac();
+    if (!c || muted) return;
+    const n = c.sampleRate * dur;
+    const buf = c.createBuffer(1, n, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = filterFreq;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(f);
+    f.connect(g);
+    g.connect(c.destination);
+    src.start();
+  }
+
+  return {
+    unlock() {
+      ac();
+    },
+    setMuted(m) {
+      muted = !!m;
+      if (muted) this.stopAmbient();
+    },
+    doorOpen() {
+      tone(420, 0.12, 'triangle', 0.06);
+      tone(280, 0.18, 'sine', 0.04, 0.05);
+      noiseBurst(0.15, 0.03, 1200);
+    },
+    doorClose() {
+      tone(180, 0.1, 'triangle', 0.07);
+      noiseBurst(0.08, 0.045, 600);
+    },
+    footstep() {
+      noiseBurst(0.05, 0.025, 400);
+    },
+    engineStart(kind) {
+      if (kind === 'metro') {
+        tone(90, 0.4, 'sawtooth', 0.04);
+        tone(180, 0.5, 'sine', 0.03, 0.1);
+        noiseBurst(0.3, 0.03, 500);
+      } else if (kind === 'bus') {
+        tone(70, 0.35, 'sawtooth', 0.05);
+        tone(55, 0.4, 'square', 0.02, 0.05);
+      } else {
+        tone(95, 0.25, 'sawtooth', 0.045);
+        tone(140, 0.2, 'triangle', 0.03, 0.08);
+      }
+    },
+    startEngineLoop(kind) {
+      this.stopEngineLoop();
+      const c = ac();
+      if (!c || muted) return;
+      const o = c.createOscillator();
+      const o2 = c.createOscillator();
+      const g = c.createGain();
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      if (kind === 'metro') {
+        o.type = 'sawtooth';
+        o.frequency.value = 72;
+        o2.type = 'sine';
+        o2.frequency.value = 144;
+        f.frequency.value = 400;
+        g.gain.value = 0.028;
+      } else if (kind === 'bus') {
+        o.type = 'sawtooth';
+        o.frequency.value = 58;
+        o2.type = 'square';
+        o2.frequency.value = 29;
+        f.frequency.value = 280;
+        g.gain.value = 0.032;
+      } else {
+        o.type = 'sawtooth';
+        o.frequency.value = 88;
+        o2.type = 'triangle';
+        o2.frequency.value = 176;
+        f.frequency.value = 500;
+        g.gain.value = 0.026;
+      }
+      o.connect(f);
+      o2.connect(f);
+      f.connect(g);
+      g.connect(c.destination);
+      o.start();
+      o2.start();
+      engineNodes = { o, o2, g, f };
+    },
+    stopEngineLoop() {
+      if (!engineNodes) return;
+      try {
+        engineNodes.o.stop();
+        engineNodes.o2.stop();
+      } catch (_) {}
+      engineNodes = null;
+    },
+    horn() {
+      tone(420, 0.15, 'square', 0.05);
+      tone(520, 0.12, 'square', 0.04, 0.08);
+    },
+    startAmbient() {
+      if (ambientNodes || muted) return;
+      const c = ac();
+      if (!c) return;
+      // soft city hum: filtered noise + slow pulse
+      const len = c.sampleRate * 2;
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.4;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 380;
+      const g = c.createGain();
+      g.gain.value = 0.018;
+      // distant traffic tone
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 48;
+      const g2 = c.createGain();
+      g2.gain.value = 0.012;
+      src.connect(f);
+      f.connect(g);
+      g.connect(c.destination);
+      o.connect(g2);
+      g2.connect(c.destination);
+      src.start();
+      o.start();
+      ambientNodes = { src, o, g, g2, f };
+    },
+    stopAmbient() {
+      if (!ambientNodes) return;
+      try {
+        ambientNodes.src.stop();
+        ambientNodes.o.stop();
+      } catch (_) {}
+      ambientNodes = null;
+      this.stopEngineLoop();
+    },
+  };
+}
+
 /**
  * @param {HTMLElement} host
  * @param {object} map - cairo-map.json (basemap + stations + edges + parks)
@@ -77,6 +260,15 @@ export function createMapView(host, map) {
   caption.style.cssText =
     'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;font:800 13px Cairo,sans-serif;color:#1a1408;background:linear-gradient(135deg,#e8d48b,#d4af37);padding:8px 16px;border-radius:12px;pointer-events:none;display:none;box-shadow:0 6px 24px rgba(0,0,0,.4);white-space:nowrap;';
   host.appendChild(caption);
+
+  const audio = createSyAudio();
+  // Unlock audio + ambient on first pointer
+  const unlockAudio = () => {
+    audio.unlock();
+    audio.startAmbient();
+    host.removeEventListener('pointerdown', unlockAudio);
+  };
+  host.addEventListener('pointerdown', unlockAudio);
 
   const stationsById = new Map(map.stations.map((s) => [s.id, s]));
   const worldOf = (s) => ({ x: s.x, y: s.y }); // already pixel coords on basemap
@@ -303,8 +495,10 @@ export function createMapView(host, map) {
     const curb = 14;
 
     p.sid = m.from;
-    p.x = start.x;
-    p.y = start.y;
+    p.x = start.x + curb;
+    p.y = start.y + curb;
+    p.walkPhase = 0;
+    p.walking = false;
     p.journey = {
       ticket,
       path,
@@ -312,20 +506,28 @@ export function createMapView(host, map) {
       to: m.to,
       phase: 'wait_vehicle',
       t0: performance.now(),
-      // durations ms
-      dWait: 450,
-      dBoard: 700,
-      dRide: ticket === 'metro' ? 1600 : ticket === 'bus' ? 2000 : 2200,
-      dAlight: 750,
-      dLeave: 500,
+      // slower cinematic timings (ms)
+      dWait: 1100,
+      dBoard: 1800,
+      dRide: ticket === 'metro' ? 3800 : ticket === 'bus' ? 4800 : 5200,
+      dAlight: 1800,
+      dLeave: 1100,
       person: { x: start.x + curb, y: start.y + curb },
-      vehicle: { x: start.x - 40, y: start.y - 10, angle: 0, visible: true },
+      vehicle: {
+        x: start.x - 70,
+        y: start.y - 10,
+        angle: 0,
+        visible: true,
+        doorOpen: 0, // 0 closed … 1 open
+      },
       boarded: false,
+      lastFoot: 0,
       caption: captionFor(ticket, key),
     };
     setCaption(p.journey.caption);
+    audio.engineStart(ticket === 'black' ? 'taxi' : ticket);
     // zoom in on departure
-    focusOn(start.x, start.y, Math.max(zoom, 1.35));
+    focusOn(start.x, start.y, Math.max(zoom, 1.55));
     followTarget = { x: start.x, y: start.y };
   }
 
@@ -355,22 +557,44 @@ export function createMapView(host, map) {
     const j = p.journey;
     if (!j) return;
     const elapsed = now - j.t0;
+    const curb = 16;
 
     if (j.phase === 'wait_vehicle') {
-      // vehicle approaches from off-road
+      // vehicle approaches; door closed
       const u = easeOut(clamp(elapsed / j.dWait, 0, 1));
       const start = stationsById.get(j.from);
-      const curb = 14;
-      j.vehicle.x = start.x - 55 + 55 * u;
+      j.vehicle.x = start.x - 80 + 80 * u;
       j.vehicle.y = start.y - 8;
       j.vehicle.angle = 0;
       j.vehicle.visible = true;
+      j.vehicle.doorOpen = 0;
       p.x = start.x + curb;
       p.y = start.y + curb;
+      p.walking = false;
       j.person.x = p.x;
       j.person.y = p.y;
       followTarget = { x: start.x, y: start.y };
       if (elapsed >= j.dWait) {
+        j.phase = 'door_open';
+        j.t0 = now;
+        j.dDoor = 450;
+        audio.doorOpen();
+        setCaption(
+          j.ticket === 'metro'
+            ? 'أبواب المترو تُفتح…'
+            : j.ticket === 'bus'
+              ? 'باب الأتوبيس يُفتح…'
+              : 'باب التاكسي يُفتح…',
+        );
+      }
+      return;
+    }
+
+    if (j.phase === 'door_open') {
+      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.vehicle.doorOpen = u;
+      p.walking = false;
+      if (elapsed >= j.dDoor) {
         j.phase = 'board';
         j.t0 = now;
         setCaption(
@@ -378,7 +602,7 @@ export function createMapView(host, map) {
             ? 'يصعد إلى المترو…'
             : j.ticket === 'bus'
               ? 'يصعد إلى الأتوبيس…'
-              : 'يفتح باب التاكسي ويصعد…',
+              : 'يمشي نحو التاكسي ويصعد…',
         );
       }
       return;
@@ -387,29 +611,53 @@ export function createMapView(host, map) {
     if (j.phase === 'board') {
       const u = easeInOut(clamp(elapsed / j.dBoard, 0, 1));
       const start = stationsById.get(j.from);
-      const curb = 14;
-      // walk from curb to vehicle door
       const px0 = start.x + curb;
       const py0 = start.y + curb;
-      const doorX = j.vehicle.x + 6;
+      const doorX = j.vehicle.x + 8;
       const doorY = j.vehicle.y;
       p.x = px0 + (doorX - px0) * u;
       p.y = py0 + (doorY - py0) * u;
       j.person.x = p.x;
       j.person.y = p.y;
       p.facing = Math.atan2(doorY - py0, doorX - px0);
-      j.boarded = u > 0.85;
+      p.walking = u < 0.92;
+      p.walkPhase = (p.walkPhase || 0) + 0.35;
+      j.vehicle.doorOpen = 1;
+      j.boarded = u > 0.9;
+      // footsteps
+      if (p.walking && now - (j.lastFoot || 0) > 220) {
+        audio.footstep();
+        j.lastFoot = now;
+      }
       followTarget = { x: (p.x + j.vehicle.x) / 2, y: (p.y + j.vehicle.y) / 2 };
       if (elapsed >= j.dBoard) {
+        j.phase = 'door_close';
+        j.t0 = now;
+        j.dDoor = 400;
+        j.boarded = true;
+        p.walking = false;
+        audio.doorClose();
+        setCaption('الباب يُغلق…');
+      }
+      return;
+    }
+
+    if (j.phase === 'door_close') {
+      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.vehicle.doorOpen = 1 - u;
+      j.boarded = true;
+      if (elapsed >= j.dDoor) {
         j.phase = 'ride';
         j.t0 = now;
-        j.boarded = true;
+        j.vehicle.doorOpen = 0;
+        audio.startEngineLoop(j.ticket === 'black' ? 'taxi' : j.ticket);
+        if (j.ticket === 'taxi') audio.horn();
         setCaption(
           j.ticket === 'metro'
-            ? 'المترو ينطلق…'
+            ? 'المترو ينطلق في القاهرة…'
             : j.ticket === 'bus'
               ? 'الأتوبيس يتحرك في الشارع…'
-              : 'التاكسي ينطلق في القاهرة…',
+              : 'التاكسي ينطلق…',
         );
       }
       return;
@@ -421,20 +669,36 @@ export function createMapView(host, map) {
       j.vehicle.x = pt.x;
       j.vehicle.y = pt.y;
       j.vehicle.angle = pt.angle;
-      // person inside vehicle (slight offset)
+      j.vehicle.doorOpen = 0;
       p.x = pt.x;
       p.y = pt.y;
       j.person.x = p.x;
       j.person.y = p.y;
       j.boarded = true;
+      p.walking = false;
       followTarget = { x: pt.x, y: pt.y };
-      // keep camera tighter during ride
-      if (zoom < 1.2) zoom = 1.2 + (1.45 - 1.2) * u;
+      const targetZ = 1.65;
+      zoom += (targetZ - zoom) * 0.04;
       focusOn(pt.x, pt.y);
       if (elapsed >= j.dRide) {
+        audio.stopEngineLoop();
+        j.phase = 'door_open2';
+        j.t0 = now;
+        j.dDoor = 450;
+        audio.doorOpen();
+        setCaption('وصل — الأبواب تُفتح…');
+      }
+      return;
+    }
+
+    if (j.phase === 'door_open2') {
+      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.vehicle.doorOpen = u;
+      j.boarded = true;
+      if (elapsed >= j.dDoor) {
         j.phase = 'alight';
         j.t0 = now;
-        setCaption('وصل — ينزل من المركبة…');
+        setCaption('ينزل من المركبة…');
       }
       return;
     }
@@ -442,26 +706,47 @@ export function createMapView(host, map) {
     if (j.phase === 'alight') {
       const u = easeInOut(clamp(elapsed / j.dAlight, 0, 1));
       const end = stationsById.get(j.to);
-      const curb = 14;
-      const doorX = j.vehicle.x + 6;
+      const doorX = j.vehicle.x + 8;
       const doorY = j.vehicle.y;
       const px1 = end.x + curb;
       const py1 = end.y + curb;
-      j.boarded = u < 0.2;
+      j.boarded = u < 0.12;
+      j.vehicle.doorOpen = 1;
       p.x = doorX + (px1 - doorX) * u;
       p.y = doorY + (py1 - doorY) * u;
       j.person.x = p.x;
       j.person.y = p.y;
       p.facing = Math.atan2(py1 - doorY, px1 - doorX);
+      p.walking = u > 0.1 && u < 0.95;
+      p.walkPhase = (p.walkPhase || 0) + 0.35;
+      if (p.walking && now - (j.lastFoot || 0) > 220) {
+        audio.footstep();
+        j.lastFoot = now;
+      }
       followTarget = { x: p.x, y: p.y };
-      focusOn(end.x, end.y, Math.max(zoom, 1.3));
+      focusOn(end.x, end.y, Math.max(zoom, 1.5));
       if (elapsed >= j.dAlight) {
-        j.phase = 'leave';
+        j.phase = 'door_close2';
         j.t0 = now;
+        j.dDoor = 400;
         j.boarded = false;
+        p.walking = false;
         p.sid = j.to;
         p.x = px1;
         p.y = py1;
+        audio.doorClose();
+        setCaption('الباب يُغلق…');
+      }
+      return;
+    }
+
+    if (j.phase === 'door_close2') {
+      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.vehicle.doorOpen = 1 - u;
+      if (elapsed >= j.dDoor) {
+        j.phase = 'leave';
+        j.t0 = now;
+        j.vehicle.doorOpen = 0;
         setCaption('نزل في المحطة');
       }
       return;
@@ -470,22 +755,24 @@ export function createMapView(host, map) {
     if (j.phase === 'leave') {
       const u = easeOut(clamp(elapsed / j.dLeave, 0, 1));
       const end = stationsById.get(j.to);
-      j.vehicle.x = end.x + 10 + 70 * u;
-      j.vehicle.y = end.y - 6 + 20 * u;
-      j.vehicle.angle = 0.3;
-      j.vehicle.visible = u < 0.95;
+      j.vehicle.x = end.x + 10 + 90 * u;
+      j.vehicle.y = end.y - 6 + 25 * u;
+      j.vehicle.angle = 0.25;
+      j.vehicle.visible = u < 0.92;
       followTarget = { x: end.x, y: end.y };
       if (elapsed >= j.dLeave) {
         p.journey = null;
         p.sid = j.to;
+        p.walking = false;
         followTarget = null;
         setCaption(null);
+        audio.stopEngineLoop();
       }
     }
   }
 
   // ——— Drawing helpers ———
-  function drawHuman(c, x, y, color, isX, facing = 0, scale = 1) {
+  function drawHuman(c, x, y, color, isX, facing = 0, scale = 1, walking = false, walkPhase = 0) {
     c.save();
     c.translate(x, y);
     c.scale(scale, scale);
@@ -495,16 +782,28 @@ export function createMapView(host, map) {
     c.ellipse(1, 10, 7, 3, 0, 0, Math.PI * 2);
     c.fill();
 
+    // walking leg cycle
+    const swing = walking ? Math.sin(walkPhase) * 5.5 : 0;
+    const swing2 = walking ? Math.sin(walkPhase + Math.PI) * 5.5 : 0;
+    const bob = walking ? Math.abs(Math.sin(walkPhase * 2)) * 1.2 : 0;
+    c.translate(0, -bob);
+
     // legs
     c.strokeStyle = isX ? '#1a1a22' : shade(color, -40);
-    c.lineWidth = 2.4;
+    c.lineWidth = 2.6;
     c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(-3, 4);
-    c.lineTo(-4, 11);
-    c.moveTo(3, 4);
-    c.lineTo(5, 11);
+    c.moveTo(-2.5, 3);
+    c.lineTo(-3 + swing * 0.15, 11 + swing * 0.08);
+    c.moveTo(2.5, 3);
+    c.lineTo(3 + swing2 * 0.15, 11 + swing2 * 0.08);
     c.stroke();
+    // shoes
+    c.fillStyle = isX ? '#111' : shade(color, -55);
+    c.beginPath();
+    c.ellipse(-3 + swing * 0.15, 12 + swing * 0.08, 2.2, 1.1, 0, 0, Math.PI * 2);
+    c.ellipse(3 + swing2 * 0.15, 12 + swing2 * 0.08, 2.2, 1.1, 0, 0, Math.PI * 2);
+    c.fill();
 
     // body / coat
     const bodyGrad = c.createLinearGradient(0, -8, 0, 6);
@@ -527,14 +826,16 @@ export function createMapView(host, map) {
     c.lineWidth = 1.1;
     c.stroke();
 
-    // arms
+    // arms (swing opposite to legs when walking)
+    const armS = walking ? Math.sin(walkPhase + Math.PI) * 4 : 0;
+    const armS2 = walking ? Math.sin(walkPhase) * 4 : 0;
     c.strokeStyle = isX ? '#222' : shade(color, -15);
     c.lineWidth = 2.2;
     c.beginPath();
     c.moveTo(-6, -2);
-    c.lineTo(-9, 3);
+    c.lineTo(-9 + armS * 0.2, 3 + armS * 0.3);
     c.moveTo(6, -2);
-    c.lineTo(9, 3);
+    c.lineTo(9 + armS2 * 0.2, 3 + armS2 * 0.3);
     c.stroke();
 
     // head
@@ -547,7 +848,6 @@ export function createMapView(host, map) {
     c.stroke();
 
     if (isX) {
-      // fedora
       c.fillStyle = '#1a1a22';
       c.beginPath();
       c.ellipse(0, -13, 6.5, 2.2, 0, 0, Math.PI * 2);
@@ -563,7 +863,6 @@ export function createMapView(host, map) {
       c.lineTo(3.5, -13);
       c.stroke();
     } else {
-      // hair
       c.fillStyle = shade(color, -50);
       c.beginPath();
       c.arc(0, -12, 4, Math.PI, 0);
@@ -573,10 +872,11 @@ export function createMapView(host, map) {
     c.restore();
   }
 
-  function drawVehicle(c, x, y, angle, kind, color, withPassenger) {
+  function drawVehicle(c, x, y, angle, kind, color, withPassenger, doorOpen = 0) {
     c.save();
     c.translate(x, y);
     c.rotate(angle + Math.PI / 2);
+    const door = clamp(doorOpen, 0, 1);
 
     // shadow
     c.fillStyle = 'rgba(0,0,0,0.4)';
@@ -594,15 +894,19 @@ export function createMapView(host, map) {
       c.strokeStyle = '#0f3d28';
       c.lineWidth = 1.4;
       c.stroke();
-      // windows row
       c.fillStyle = '#0f172a';
       for (let i = 0; i < 4; i++) {
         c.fillRect(-9, -18 + i * 10, 18, 6);
       }
-      // door
-      c.fillStyle = 'rgba(255,255,255,0.2)';
-      c.fillRect(5, 2, 5, 14);
-      // headlight
+      // hinged door (slides open to the right)
+      c.save();
+      c.translate(7 + door * 8, 4);
+      c.fillStyle = door > 0.05 ? 'rgba(200,230,210,0.55)' : 'rgba(255,255,255,0.22)';
+      c.fillRect(-2, 0, 5, 14);
+      c.strokeStyle = '#14532d';
+      c.lineWidth = 1;
+      c.strokeRect(-2, 0, 5, 14);
+      c.restore();
       c.fillStyle = '#fde68a';
       c.fillRect(-4, -24, 8, 3);
       if (withPassenger) {
@@ -611,7 +915,6 @@ export function createMapView(host, map) {
         c.arc(0, -8, 3, 0, Math.PI * 2);
         c.fill();
       }
-      // bus sign
       c.fillStyle = '#fff';
       c.font = '900 7px Cairo,sans-serif';
       c.textAlign = 'center';
@@ -628,7 +931,11 @@ export function createMapView(host, map) {
       c.stroke();
       c.fillStyle = '#0f172a';
       for (let i = 0; i < 3; i++) c.fillRect(-7, -16 + i * 12, 14, 8);
-      // pantograph
+      // metro doors open as gap
+      c.fillStyle = `rgba(15,23,42,${0.3 + door * 0.6})`;
+      c.fillRect(-3 - door * 4, -8, 6 + door * 8, 16);
+      c.strokeStyle = '#fca5a5';
+      c.strokeRect(-3 - door * 4, -8, 6 + door * 8, 16);
       c.strokeStyle = '#cbd5e1';
       c.lineWidth = 1.5;
       c.beginPath();
@@ -656,6 +963,15 @@ export function createMapView(host, map) {
       c.fillStyle = '#1e293b';
       roundRect(c, -7, -6, 14, 12, 2);
       c.fill();
+      // door
+      c.save();
+      c.translate(8 + door * 6, 0);
+      c.rotate(door * 0.9);
+      c.fillStyle = '#151515';
+      c.fillRect(-2, -5, 4, 12);
+      c.strokeStyle = '#d4af37';
+      c.strokeRect(-2, -5, 4, 12);
+      c.restore();
       if (withPassenger) {
         c.fillStyle = '#e8c4a0';
         c.beginPath();
@@ -681,18 +997,27 @@ export function createMapView(host, map) {
       c.strokeStyle = shade(body, -50);
       c.lineWidth = 1.2;
       c.stroke();
-      // cabin glass
       c.fillStyle = '#1e293b';
       roundRect(c, -6, -4, 12, 10, 2);
       c.fill();
-      // taxi lamp
+      // door swings open
+      c.save();
+      c.translate(8, 1);
+      c.rotate(door * 1.15);
+      c.fillStyle = shade(body, -10);
+      c.fillRect(-1, -6, 5, 13);
+      c.strokeStyle = shade(body, -40);
+      c.lineWidth = 1;
+      c.strokeRect(-1, -6, 5, 13);
+      c.fillStyle = 'rgba(30,41,59,0.7)';
+      c.fillRect(0, -4, 3, 5);
+      c.restore();
       c.fillStyle = '#fbbf24';
       c.fillRect(-3.5, -12, 7, 3.5);
       c.fillStyle = '#111';
       c.font = '900 5px sans-serif';
       c.textAlign = 'center';
       c.fillText('TAXI', 0, -9.5);
-      // wheels
       c.fillStyle = '#111';
       c.fillRect(-12, -7, 3, 8);
       c.fillRect(9, -7, 3, 8);
@@ -948,7 +1273,7 @@ export function createMapView(host, map) {
           if (s) {
             ctx.save();
             ctx.globalAlpha = 0.5;
-            drawHuman(ctx, s.x + 12, s.y + 12, '#d4af37', true, 0, 1);
+            drawHuman(ctx, s.x + 12, s.y + 12, '#d4af37', true, 0, 1, false, 0);
             ctx.restore();
           }
         }
@@ -974,13 +1299,24 @@ export function createMapView(host, map) {
             kind,
             isX && kind === 'taxi' ? '#d4af37' : k !== 'x' && kind === 'taxi' ? p.color : vcol,
             j.boarded,
+            j.vehicle.doorOpen || 0,
           );
         }
         if (!j.boarded) {
-          drawHuman(ctx, p.x, p.y, p.color, isX, p.facing, 1.05);
+          drawHuman(
+            ctx,
+            p.x,
+            p.y,
+            p.color,
+            isX,
+            p.facing,
+            1.1,
+            !!p.walking,
+            p.walkPhase || 0,
+          );
         }
       } else if (p.sid != null) {
-        drawHuman(ctx, p.x, p.y, p.color, isX, p.facing, 1);
+        drawHuman(ctx, p.x, p.y, p.color, isX, p.facing, 1, false, 0);
       }
     }
 
@@ -1120,6 +1456,8 @@ export function createMapView(host, map) {
     cancelAnimationFrame(raf);
     window.removeEventListener('resize', onResize);
     setCaption(null);
+    audio.stopAmbient();
+    audio.stopEngineLoop();
     while (host.firstChild) host.removeChild(host.firstChild);
   }
 

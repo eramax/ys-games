@@ -1368,6 +1368,11 @@ function renderStatusHint() {
     el.classList.remove('hot');
     return;
   }
+  if (mapView?.isAnimating?.() || busy) {
+    el.textContent = 'جاري تنفيذ الحركة — انتظر…';
+    el.classList.add('hot');
+    return;
+  }
   if (!isHumanTurn()) {
     el.textContent = 'انتظر دورك…';
     el.classList.remove('hot');
@@ -1406,6 +1411,10 @@ function renderEndIfNeeded() {
 // ---------- Input ----------
 function onStationTap(id) {
   if (!state || state.phase !== 'playing' || busy || netBusy) return;
+  if (mapView?.isAnimating?.()) {
+    toast('انتظر حتى تكتمل الحركة…');
+    return;
+  }
   if (!isHumanTurn()) {
     toast('ليس دورك الآن');
     return;
@@ -1527,7 +1536,18 @@ function onStationTap(id) {
     toast('حركة غير صالحة');
     return;
   }
-  afterMove();
+  // Lock UI until boarding/ride/alight finishes
+  busy = true;
+  renderAll();
+  const unlock = () => {
+    if (mapView?.isAnimating?.()) {
+      setTimeout(unlock, 150);
+      return;
+    }
+    busy = false;
+    afterMove();
+  };
+  setTimeout(unlock, 200);
 }
 
 function afterMove() {
@@ -1602,10 +1622,15 @@ function runAiStep() {
       const leg2 = move.legs[1];
       state = applyMrXDouble(state, map, { legs: move.legs });
       mapView?.playMove?.({ actor: 'x', from: from0, to: leg1.to, ticket: leg1.ticket });
-      // second leg after first animation finishes
-      setTimeout(() => {
+      // second leg after first full journey finishes (~10s cinematic)
+      const waitSecond = () => {
+        if (mapView?.isAnimating?.()) {
+          setTimeout(waitSecond, 200);
+          return;
+        }
         mapView?.playMove?.({ actor: 'x', from: leg1.to, to: leg2.to, ticket: leg2.ticket });
-      }, 750);
+      };
+      setTimeout(waitSecond, 400);
     } else {
       const from = state.mrX.pos;
       state = applyMrXMove(state, map, { ticket: move.ticket, to: move.to });
