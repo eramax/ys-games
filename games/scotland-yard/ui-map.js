@@ -1,678 +1,987 @@
 /**
- * Scotland Yard · القاهرة — SVG board map: pan/zoom, clear stations, reliable taps.
+ * Scotland Yard · Cairo — live city canvas view (car-game style).
+ * Top-down night city, roads, buildings, animated taxi/bus/metro,
+ * pan/zoom whole map + minimap. Same public API as previous SVG map.
  */
 
-const MODE_STROKE = Object.freeze({
-  taxi: { stroke: '#c9a227', width: 2.6, dash: null, opacity: 0.55 },
-  bus: { stroke: '#1f9d66', width: 3.4, dash: null, opacity: 0.88 },
-  metro: { stroke: '#e03d3d', width: 4.2, dash: null, opacity: 0.95 },
-  river: { stroke: '#3d7ea6', width: 3.2, dash: '7 5', opacity: 0.85 },
-});
-
-const DET_FILL = Object.freeze({
+const SCALE = 3.4; // map coords → world px
+const DET_COLORS = Object.freeze({
   blue: '#3b82f6',
   red: '#ef4444',
   green: '#22c55e',
   purple: '#a855f7',
 });
+const TICKET_VEHICLE = Object.freeze({
+  taxi: 'taxi',
+  bus: 'bus',
+  metro: 'metro',
+  black: 'black',
+});
 
-const STATION_R = 14;
-const TOKEN_R = 15;
-const DRAG_THRESHOLD_PX = 14;
+function shade(hex, pct) {
+  const n = hex.replace('#', '');
+  const num = parseInt(n.length === 3 ? n.split('').map((c) => c + c).join('') : n, 16);
+  let r = (num >> 16) & 255;
+  let g = (num >> 8) & 255;
+  let b = num & 255;
+  r = Math.max(0, Math.min(255, Math.round(r + (pct / 100) * 255)));
+  g = Math.max(0, Math.min(255, Math.round(g + (pct / 100) * 255)));
+  b = Math.max(0, Math.min(255, Math.round(b + (pct / 100) * 255)));
+  return `rgb(${r},${g},${b})`;
+}
+
+function seeded(x, y) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = (h ^ (h >>> 13)) * 1274126177;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 /**
- * @param {HTMLElement} host - dedicated canvas element (not shared with badges)
+ * @param {HTMLElement} host
  * @param {object} map
  */
 export function createMapView(host, map) {
   if (!host) throw new Error('createMapView: host required');
   if (!map?.stations?.length) throw new Error('createMapView: map.stations required');
 
+  while (host.firstChild) host.removeChild(host.firstChild);
+  host.classList.add('sy-map-host');
+  host.style.position = 'relative';
+  host.style.overflow = 'hidden';
+  host.style.touchAction = 'none';
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sy-city-canvas';
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;';
+  host.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+
+  // Minimap tip
+  const tip = document.createElement('div');
+  tip.className = 'sy-map-tip';
+  tip.textContent = 'اسحب للتحريك · عجلة/قرص للتكبير · الخريطة المصغّرة أسفل اليسار';
+  tip.style.cssText =
+    'position:absolute;top:8px;right:8px;z-index:2;font:700 11px Cairo,sans-serif;color:rgba(232,212,139,.85);background:rgba(8,12,22,.72);border:1px solid rgba(212,175,55,.25);padding:5px 10px;border-radius:999px;pointer-events:none;';
+  host.appendChild(tip);
+
   const stationsById = new Map(map.stations.map((s) => [s.id, s]));
+  const worldOf = (s) => ({ x: s.x * SCALE, y: s.y * SCALE });
 
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const s of map.stations) {
-    if (s.x < minX) minX = s.x;
-    if (s.y < minY) minY = s.y;
-    if (s.x > maxX) maxX = s.x;
-    if (s.y > maxY) maxY = s.y;
+    const w = worldOf(s);
+    if (w.x < minX) minX = w.x;
+    if (w.y < minY) minY = w.y;
+    if (w.x > maxX) maxX = w.x;
+    if (w.y > maxY) maxY = w.y;
   }
-  const pad = 56;
-  const vbX = minX - pad;
-  const vbY = minY - pad;
-  const vbW = maxX - minX + pad * 2;
-  const vbH = maxY - minY + pad * 2;
+  const PAD = 120;
+  minX -= PAD;
+  minY -= PAD;
+  maxX += PAD;
+  maxY += PAD;
+  const worldW = maxX - minX;
+  const worldH = maxY - minY;
 
-  // Clear only this canvas host
-  while (host.firstChild) host.removeChild(host.firstChild);
-  host.classList.add('sy-map-host');
+  // Precompute edges with world endpoints
+  const edges = (map.edges || []).map((e) => {
+    const a = stationsById.get(e.a);
+    const b = stationsById.get(e.b);
+    if (!a || !b) return null;
+    const A = worldOf(a);
+    const B = worldOf(b);
+    return { ...e, ax: A.x, ay: A.y, bx: B.x, by: B.y };
+  }).filter(Boolean);
 
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'sy-map-svg');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'خريطة القاهرة');
-  svg.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`);
-  svg.style.touchAction = 'none';
-  svg.style.width = '100%';
-  svg.style.height = '100%';
-  svg.style.display = 'block';
-  svg.style.cursor = 'grab';
-  svg.style.userSelect = 'none';
-
-  const defs = el('defs');
-  defs.innerHTML = `
-    <linearGradient id="sy-board-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1a2740"/>
-      <stop offset="45%" stop-color="#121c30"/>
-      <stop offset="100%" stop-color="#0b1220"/>
-    </linearGradient>
-    <linearGradient id="sy-nile-fill" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#1a4a66" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#2d7aad" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#1a4a66" stop-opacity="0.15"/>
-    </linearGradient>
-    <filter id="sy-token-glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#000" flood-opacity="0.55"/>
-    </filter>
-    <filter id="sy-hl-glow" x="-80%" y="-80%" width="260%" height="260%">
-      <feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#f0d56a" flood-opacity="0.95"/>
-    </filter>
-  `;
-  svg.appendChild(defs);
-
-  svg.appendChild(
-    el('rect', {
-      x: vbX,
-      y: vbY,
-      width: vbW,
-      height: vbH,
-      fill: 'url(#sy-board-bg)',
-    }),
-  );
-
-  // Nile band through map center-ish
-  const nileX = minX + (maxX - minX) * 0.42;
-  svg.appendChild(
-    el('rect', {
-      x: nileX - 38,
-      y: vbY,
-      width: 76,
-      height: vbH,
-      fill: 'url(#sy-nile-fill)',
-      rx: 40,
-    }),
-  );
-
-  // Soft district labels
-  const labels = [
-    { t: 'الجيزة', x: minX + 40, y: minY + 80 },
-    { t: 'وسط البلد', x: nileX + 90, y: minY + (maxY - minY) * 0.42 },
-    { t: 'مدينة نصر', x: maxX - 40, y: minY + (maxY - minY) * 0.35 },
-    { t: 'المعادي', x: nileX + 70, y: maxY - 40 },
-  ];
-  for (const L of labels) {
-    const text = el('text', {
-      x: L.x,
-      y: L.y,
-      fill: 'rgba(212,175,55,0.14)',
-      'font-size': '28',
-      'font-weight': '900',
-      'font-family': 'Cairo, sans-serif',
-      'text-anchor': 'middle',
-      'pointer-events': 'none',
-    });
-    text.textContent = L.t;
-    svg.appendChild(text);
-  }
-
-  const world = el('g', { class: 'sy-world' });
-  const gEdges = el('g', { class: 'sy-edges' });
-  const gHighlights = el('g', { class: 'sy-highlights' });
-  const gStations = el('g', { class: 'sy-stations' });
-  const gTokens = el('g', { class: 'sy-tokens' });
-  world.append(gEdges, gHighlights, gStations, gTokens);
-  svg.appendChild(world);
-  host.appendChild(svg);
-
-  // Edges
-  const modeOrder = ['taxi', 'bus', 'metro', 'river'];
-  const edgesByMode = { taxi: [], bus: [], metro: [], river: [] };
-  for (const e of map.edges || []) {
-    if (edgesByMode[e.mode]) edgesByMode[e.mode].push(e);
-  }
-  for (const mode of modeOrder) {
-    const style = MODE_STROKE[mode];
-    if (!style) continue;
-    const g = el('g', { class: `sy-edges-${mode}` });
-    for (const edge of edgesByMode[mode]) {
-      const a = stationsById.get(edge.a);
-      const b = stationsById.get(edge.b);
-      if (!a || !b) continue;
-      // Slight curve offset for stacked modes
-      const midX = (a.x + b.x) / 2;
-      const midY = (a.y + b.y) / 2;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const ox = (-dy / len) * (mode === 'bus' ? 3 : mode === 'metro' ? -3 : 0);
-      const oy = (dx / len) * (mode === 'bus' ? 3 : mode === 'metro' ? -3 : 0);
-      const path = el('path', {
-        d: `M ${a.x} ${a.y} Q ${midX + ox} ${midY + oy} ${b.x} ${b.y}`,
-        stroke: style.stroke,
-        'stroke-width': style.width,
-        'stroke-opacity': style.opacity,
-        'stroke-linecap': 'round',
-        fill: 'none',
-        'pointer-events': 'none',
-      });
-      if (style.dash) path.setAttribute('stroke-dasharray', style.dash);
-      g.appendChild(path);
-    }
-    gEdges.appendChild(g);
-  }
-
-  /** @type {Map<number, SVGGElement>} */
-  const stationNodes = new Map();
-  let onStationClick = null;
-  let scale = 1;
-  let tx = 0;
-  let ty = 0;
-
-  // Pointer state
-  /** @type {Map<number, {x:number,y:number}>} */
-  const pointers = new Map();
-  let panLast = null;
-  let pinchStartDist = 0;
-  let pinchStartScale = 1;
-  let dragMoved = false;
-  let dragStart = null;
-  let pressStationId = null;
-
-  function fireStation(id) {
-    if (typeof onStationClick === 'function') onStationClick(id);
-  }
-
-  for (const s of map.stations) {
-    const g = el('g', {
-      class: 'sy-station',
-      'data-id': String(s.id),
-      transform: `translate(${s.x},${s.y})`,
-    });
-    g.style.cursor = 'pointer';
-
-    // Large invisible hit target for fat fingers
-    const hit = el('circle', {
-      r: STATION_R + 16,
-      fill: 'rgba(0,0,0,0.001)',
-      class: 'sy-station-hit',
-    });
-    const ring = el('circle', {
-      r: STATION_R,
-      class: 'sy-station-ring',
-      fill: '#1a2438',
-      stroke: '#d4af37',
-      'stroke-width': 2,
-    });
-
-    // Mode color dots under ring
-    const modes = s.modes || [];
-    const modeColors = { taxi: '#e6c84a', bus: '#2fa86a', metro: '#d64545' };
-    let mi = 0;
-    for (const m of ['taxi', 'bus', 'metro']) {
-      if (!modes.includes(m)) continue;
-      const ang = (-60 + mi * 50) * (Math.PI / 180);
-      const px = Math.cos(ang) * (STATION_R + 5);
-      const py = Math.sin(ang) * (STATION_R + 5);
-      g.appendChild(
-        el('circle', {
-          cx: px,
-          cy: py,
-          r: 2.6,
-          fill: modeColors[m],
-          'pointer-events': 'none',
-        }),
-      );
-      mi++;
-    }
-
-    const num = el('text', {
-      class: 'sy-station-num',
-      y: 4.2,
-      'text-anchor': 'middle',
-      fill: '#f5e6b0',
-      'font-size': '11',
-      'font-weight': '800',
-      'font-family': 'Cairo, sans-serif',
-      'pointer-events': 'none',
-    });
-    num.textContent = String(s.id);
-
-    const name = el('text', {
-      class: 'sy-station-name',
-      y: STATION_R + 14,
-      'text-anchor': 'middle',
-      fill: 'rgba(232,212,139,0.9)',
-      'font-size': '9.5',
-      'font-weight': '700',
-      'font-family': 'Cairo, sans-serif',
-      'pointer-events': 'none',
-    });
-    name.textContent = s.nameAr || '';
-
-    g.append(hit, ring, num, name);
-    gStations.appendChild(g);
-    stationNodes.set(s.id, g);
-
-    // Prefer pointerup over click so pan threshold works on mobile
-    g.addEventListener('pointerdown', (ev) => {
-      ev.stopPropagation();
-      pressStationId = s.id;
-      dragMoved = false;
-      dragStart = { x: ev.clientX, y: ev.clientY };
-      pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-      try {
-        g.setPointerCapture(ev.pointerId);
-      } catch (_) {
-        /* ignore */
-      }
-    });
-    g.addEventListener('pointermove', (ev) => {
-      if (pressStationId !== s.id) return;
-      if (dragStart) {
-        const dx = ev.clientX - dragStart.x;
-        const dy = ev.clientY - dragStart.y;
-        if (dx * dx + dy * dy > DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
-          dragMoved = true;
-          // hand off to map pan
-          if (!pointers.has(ev.pointerId)) {
-            pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-          }
-          panLast = { x: ev.clientX, y: ev.clientY };
+  // Buildings: grid cells not too close to roads
+  const buildings = [];
+  const cell = 48;
+  for (let gy = minY; gy < maxY; gy += cell) {
+    for (let gx = minX; gx < maxX; gx += cell) {
+      const cx = gx + cell / 2;
+      const cy = gy + cell / 2;
+      // skip near Nile band (map col ~4 => x~420*SCALE)
+      const nileX = 420 * SCALE;
+      if (Math.abs(cx - nileX) < 55) continue;
+      let near = false;
+      for (const e of edges) {
+        const d = distToSeg(cx, cy, e.ax, e.ay, e.bx, e.by);
+        if (d < 28) {
+          near = true;
+          break;
         }
       }
-    });
-    g.addEventListener('pointerup', (ev) => {
-      if (pressStationId === s.id && !dragMoved) {
-        ev.stopPropagation();
-        fireStation(s.id);
+      for (const s of map.stations) {
+        const w = worldOf(s);
+        if (Math.hypot(cx - w.x, cy - w.y) < 36) {
+          near = true;
+          break;
+        }
       }
-      pressStationId = null;
-      pointers.delete(ev.pointerId);
-      dragStart = null;
-    });
-    g.addEventListener('pointercancel', () => {
-      pressStationId = null;
-      dragStart = null;
-    });
+      if (near) continue;
+      const r = seeded(Math.floor(gx), Math.floor(gy));
+      if (r < 0.42) continue;
+      const bw = 22 + r * 18;
+      const bh = 22 + ((r * 7) % 1) * 20;
+      const palette = ['#1a2740', '#1e2d4a', '#243352', '#182438', '#2a1f38'];
+      buildings.push({
+        x: cx - bw / 2,
+        y: cy - bh / 2,
+        w: bw,
+        h: bh,
+        color: palette[Math.floor(r * palette.length) % palette.length],
+        lit: r > 0.72,
+      });
+    }
   }
 
-  function applyTransform() {
-    world.setAttribute('transform', `translate(${tx},${ty}) scale(${scale})`);
-    const showNames = scale >= 0.95;
-    gStations.querySelectorAll('.sy-station-name').forEach((n) => {
-      n.setAttribute('opacity', showNames ? '1' : '0');
-    });
+  // Ambient traffic on long edges
+  const ambient = [];
+  for (const e of edges) {
+    if (e.mode === 'river') continue;
+    const len = Math.hypot(e.bx - e.ax, e.by - e.ay);
+    if (len < 80) continue;
+    const n = e.mode === 'metro' ? 0 : e.mode === 'bus' ? 1 : seeded(e.a, e.b) > 0.55 ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      ambient.push({
+        edge: e,
+        t: seeded(e.a * 10 + i, e.b) ,
+        speed: 0.04 + seeded(e.b, e.a + i) * 0.05,
+        kind: e.mode === 'bus' ? 'bus' : 'taxi',
+        dir: seeded(i, e.a) > 0.5 ? 1 : -1,
+      });
+    }
+  }
+
+  // Camera
+  let camX = minX;
+  let camY = minY;
+  let zoom = 1;
+  let cssW = 1;
+  let cssH = 1;
+  let dpr = 1;
+
+  // Interaction
+  let onStationClick = null;
+  const pointers = new Map();
+  let panLast = null;
+  let dragMoved = false;
+  let dragStart = null;
+  let pinchDist0 = 0;
+  let pinchZoom0 = 1;
+  const DRAG_PX = 12;
+
+  // Piece state + animations
+  /** @type {Record<string, {sid:number|null, x:number, y:number, angle:number, ticket:string, anim:any}>} */
+  const pieces = {
+    x: { sid: null, x: 0, y: 0, angle: 0, ticket: 'taxi', anim: null },
+    blue: { sid: null, x: 0, y: 0, angle: 0, ticket: 'taxi', anim: null },
+    red: { sid: null, x: 0, y: 0, angle: 0, ticket: 'taxi', anim: null },
+    green: { sid: null, x: 0, y: 0, angle: 0, ticket: 'taxi', anim: null },
+    purple: { sid: null, x: 0, y: 0, angle: 0, ticket: 'taxi', anim: null },
+  };
+
+  let lastView = null;
+  let highlights = new Set();
+  let selectedStation = null;
+  let raf = 0;
+  let running = true;
+  let lastTs = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = host.getBoundingClientRect();
+    cssW = Math.max(1, r.width);
+    cssH = Math.max(1, r.height);
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function fitToHost() {
-    scale = 1;
-    tx = 0;
-    ty = 0;
-    applyTransform();
+    resize();
+    const zx = cssW / worldW;
+    const zy = cssH / worldH;
+    zoom = Math.min(zx, zy) * 0.92;
+    camX = minX + worldW / 2 - cssW / (2 * zoom);
+    camY = minY + worldH / 2 - cssH / (2 * zoom);
   }
 
-  function zoomAt(clientX, clientY, factor) {
-    const before = (() => {
-      const pt = svg.createSVGPoint();
-      pt.x = clientX;
-      pt.y = clientY;
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return { x: 0, y: 0 };
-      return pt.matrixTransform(ctm.inverse());
-    })();
-    const newScale = clamp(scale * factor, 0.5, 4.5);
-    const k = newScale / scale;
-    tx = before.x - k * (before.x - tx);
-    ty = before.y - k * (before.y - ty);
-    scale = newScale;
-    applyTransform();
+  function screenToWorld(sx, sy) {
+    return {
+      x: camX + sx / zoom,
+      y: camY + sy / zoom,
+    };
   }
 
-  // Background pan (not on stations — stations stopPropagation on down)
-  svg.addEventListener('pointerdown', (e) => {
-    if (e.target.closest?.('.sy-station')) return;
-    svg.setPointerCapture(e.pointerId);
+  function stationAt(sx, sy) {
+    const w = screenToWorld(sx, sy);
+    let best = null;
+    // Generous hit target so fat-finger / low-zoom city view still works
+    let bd = Math.max(36 / zoom, 40);
+    for (const s of map.stations) {
+      const p = worldOf(s);
+      const d = Math.hypot(p.x - w.x, p.y - w.y);
+      if (d < bd) {
+        bd = d;
+        best = s.id;
+      }
+    }
+    return best;
+  }
+
+  /** Screen position of a station (for focus/tests). */
+  function stationScreenPos(id) {
+    const s = stationsById.get(id);
+    if (!s) return null;
+    const p = worldOf(s);
+    return {
+      x: (p.x - camX) * zoom,
+      y: (p.y - camY) * zoom,
+    };
+  }
+
+  // Pointer
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragMoved = false;
     dragStart = { x: e.clientX, y: e.clientY };
-    pressStationId = null;
     if (pointers.size === 1) {
       panLast = { x: e.clientX, y: e.clientY };
-      svg.style.cursor = 'grabbing';
+      canvas.style.cursor = 'grabbing';
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
-      pinchStartDist = dist(pts[0], pts[1]);
-      pinchStartScale = scale;
-      panLast = mid(pts[0], pts[1]);
+      pinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchZoom0 = zoom;
     }
   });
 
-  svg.addEventListener('pointermove', (e) => {
-    if (!pointers.has(e.pointerId) && pressStationId == null) return;
-    if (pointers.has(e.pointerId)) {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (dragStart) {
       const dx = e.clientX - dragStart.x;
       const dy = e.clientY - dragStart.y;
-      if (dx * dx + dy * dy > DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) dragMoved = true;
+      if (dx * dx + dy * dy > DRAG_PX * DRAG_PX) dragMoved = true;
     }
-
-    // If station press turned into drag, pan map
-    if (pressStationId != null && dragMoved) {
-      if (!panLast) panLast = { x: e.clientX, y: e.clientY };
-      const rect = svg.getBoundingClientRect();
-      const sx = vbW / Math.max(1, rect.width);
-      const sy = vbH / Math.max(1, rect.height);
-      tx += (e.clientX - panLast.x) * sx;
-      ty += (e.clientY - panLast.y) * sy;
-      panLast = { x: e.clientX, y: e.clientY };
-      applyTransform();
-      return;
-    }
-
-    if (pointers.size === 1 && panLast && pressStationId == null) {
+    if (pointers.size === 1 && panLast) {
       const p = pointers.get(e.pointerId);
-      if (!p) return;
-      const rect = svg.getBoundingClientRect();
-      const sx = vbW / Math.max(1, rect.width);
-      const sy = vbH / Math.max(1, rect.height);
-      tx += (p.x - panLast.x) * sx;
-      ty += (p.y - panLast.y) * sy;
+      camX -= (p.x - panLast.x) / zoom;
+      camY -= (p.y - panLast.y) / zoom;
       panLast = { x: p.x, y: p.y };
-      applyTransform();
+      clampCam();
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
-      const d = dist(pts[0], pts[1]);
-      if (pinchStartDist > 0) {
-        const factor = d / pinchStartDist;
-        const target = clamp(pinchStartScale * factor, 0.5, 4.5);
-        const m = mid(pts[0], pts[1]);
-        const before = (() => {
-          const pt = svg.createSVGPoint();
-          pt.x = m.x;
-          pt.y = m.y;
-          const ctm = svg.getScreenCTM();
-          if (!ctm) return { x: 0, y: 0 };
-          return pt.matrixTransform(ctm.inverse());
-        })();
-        const k = target / scale;
-        tx = before.x - k * (before.x - tx);
-        ty = before.y - k * (before.y - ty);
-        scale = target;
-        applyTransform();
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDist0 > 0) {
+        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        const rect = canvas.getBoundingClientRect();
+        const before = screenToWorld(mid.x - rect.left, mid.y - rect.top);
+        zoom = clamp(pinchZoom0 * (d / pinchDist0), 0.25, 2.8);
+        camX = before.x - (mid.x - rect.left) / zoom;
+        camY = before.y - (mid.y - rect.top) / zoom;
+        clampCam();
       }
-      panLast = mid(pts[0], pts[1]);
     }
   });
 
-  function endPointer(e) {
+  function endPtr(e) {
+    if (pointers.size === 1 && !dragMoved && dragStart) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      // Minimap click?
+      const mm = minimapRect();
+      if (sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h) {
+        const u = (sx - mm.x) / mm.w;
+        const v = (sy - mm.y) / mm.h;
+        camX = minX + u * worldW - cssW / (2 * zoom);
+        camY = minY + v * worldH - cssH / (2 * zoom);
+        clampCam();
+      } else {
+        const id = stationAt(sx, sy);
+        if (id != null && typeof onStationClick === 'function') onStationClick(id);
+      }
+    }
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
       panLast = null;
-      pinchStartDist = 0;
-      svg.style.cursor = 'grab';
+      canvas.style.cursor = 'grab';
       dragStart = null;
     } else if (pointers.size === 1) {
       const only = [...pointers.values()][0];
       panLast = { x: only.x, y: only.y };
-      pinchStartDist = 0;
     }
   }
-  svg.addEventListener('pointerup', endPointer);
-  svg.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
 
-  svg.addEventListener(
+  canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      zoomAt(e.clientX, e.clientY, e.deltaY > 0 ? 0.9 : 1.1);
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = screenToWorld(sx, sy);
+      const factor = e.deltaY > 0 ? 0.9 : 1.1;
+      zoom = clamp(zoom * factor, 0.25, 2.8);
+      camX = before.x - sx / zoom;
+      camY = before.y - sy / zoom;
+      clampCam();
     },
     { passive: false },
   );
 
-  function render(opts = {}) {
-    const view = opts.view || {};
-    const highlights = new Set(opts.highlights || []);
-    const selected = opts.selectedStation ?? null;
+  function clampCam() {
+    const vw = cssW / zoom;
+    const vh = cssH / zoom;
+    if (vw >= worldW) camX = minX - (vw - worldW) / 2;
+    else camX = clamp(camX, minX, maxX - vw);
+    if (vh >= worldH) camY = minY - (vh - worldH) / 2;
+    else camY = clamp(camY, minY, maxY - vh);
+  }
 
-    gHighlights.innerHTML = '';
-    for (const id of highlights) {
-      const s = stationsById.get(id);
-      if (!s) continue;
-      gHighlights.appendChild(
-        el('circle', {
-          cx: s.x,
-          cy: s.y,
-          r: STATION_R + 10,
-          fill: 'rgba(240,213,106,0.22)',
-          stroke: '#f0d56a',
-          'stroke-width': 3,
-          filter: 'url(#sy-hl-glow)',
-          class: 'sy-hl',
-          'pointer-events': 'none',
-        }),
-      );
-      // Pulse ring
-      gHighlights.appendChild(
-        el('circle', {
-          cx: s.x,
-          cy: s.y,
-          r: STATION_R + 16,
-          fill: 'none',
-          stroke: 'rgba(240,213,106,0.45)',
-          'stroke-width': 2,
-          'pointer-events': 'none',
-          class: 'sy-hl-pulse',
-        }),
-      );
+  function minimapRect() {
+    const w = Math.min(148, cssW * 0.32);
+    const h = w * (worldH / worldW);
+    return { x: 10, y: cssH - h - 12, w, h };
+  }
+
+  function startAnim(key, fromSid, toSid, ticket) {
+    const a = stationsById.get(fromSid);
+    const b = stationsById.get(toSid);
+    if (!a || !b) return;
+    const A = worldOf(a);
+    const B = worldOf(b);
+    const p = pieces[key];
+    if (!p) return;
+    p.ticket = ticket || p.ticket || 'taxi';
+    p.anim = {
+      x0: A.x,
+      y0: A.y,
+      x1: B.x,
+      y1: B.y,
+      t0: performance.now(),
+      dur: ticket === 'metro' ? 700 : ticket === 'bus' ? 900 : 1100,
+      ticket: p.ticket,
+      toSid,
+    };
+    p.x = A.x;
+    p.y = A.y;
+    p.angle = Math.atan2(B.y - A.y, B.x - A.x);
+  }
+
+  /**
+   * Explicit move animation (preferred from game loop).
+   * @param {{actor:string, from:number, to:number, ticket:string}} m
+   */
+  function playMove(m) {
+    if (!m) return;
+    const key = m.actor === 'x' ? 'x' : m.actor;
+    if (!pieces[key]) return;
+    startAnim(key, m.from, m.to, m.ticket);
+  }
+
+  function syncPiecesFromView(view) {
+    if (!view) return;
+    // Detectives always visible
+    const dets = view.detectives || {};
+    for (const c of ['blue', 'red', 'green', 'purple']) {
+      const d = dets[c];
+      const p = pieces[c];
+      if (!d || d.pos == null) continue;
+      if (p.anim) continue;
+      if (p.sid == null) {
+        const w = worldOf(stationsById.get(d.pos));
+        p.sid = d.pos;
+        p.x = w.x;
+        p.y = w.y;
+      } else if (p.sid !== d.pos) {
+        // Auto-animate if host didn't call playMove
+        startAnim(c, p.sid, d.pos, p.ticket);
+      }
+    }
+    // Mr X
+    const live = view.mrX?.pos;
+    const ghost = view.mrX?.lastKnownPos;
+    const p = pieces.x;
+    if (p.anim) return;
+    if (live != null) {
+      if (p.sid == null) {
+        const w = worldOf(stationsById.get(live));
+        p.sid = live;
+        p.x = w.x;
+        p.y = w.y;
+      } else if (p.sid !== live) {
+        const ticket =
+          (view.mrX.log && view.mrX.log.length && view.mrX.log[view.mrX.log.length - 1].ticket) ||
+          p.ticket;
+        startAnim('x', p.sid, live, ticket);
+      }
+    } else if (ghost != null && p.sid !== ghost && !p.anim) {
+      // Snap ghost without vehicle if never seen
+      if (p.sid == null) {
+        const w = worldOf(stationsById.get(ghost));
+        p.sid = ghost;
+        p.x = w.x;
+        p.y = w.y;
+      }
+    }
+  }
+
+  function updateAnims(now) {
+    for (const key of Object.keys(pieces)) {
+      const p = pieces[key];
+      if (!p.anim) continue;
+      const u = Math.min(1, (now - p.anim.t0) / p.anim.dur);
+      const e = 1 - Math.pow(1 - u, 3);
+      p.x = p.anim.x0 + (p.anim.x1 - p.anim.x0) * e;
+      p.y = p.anim.y0 + (p.anim.y1 - p.anim.y0) * e;
+      p.angle = Math.atan2(p.anim.y1 - p.anim.y0, p.anim.x1 - p.anim.x0);
+      // Exhaust particles style: slight bob
+      if (u >= 1) {
+        p.sid = p.anim.toSid;
+        p.x = p.anim.x1;
+        p.y = p.anim.y1;
+        p.ticket = p.anim.ticket;
+        p.anim = null;
+      }
+    }
+    // Ambient
+    for (const a of ambient) {
+      a.t += a.speed * a.dir * 0.016;
+      if (a.t > 1) a.t = 0;
+      if (a.t < 0) a.t = 1;
+    }
+  }
+
+  function draw() {
+    if (!running) return;
+    const now = performance.now();
+    if (!lastTs) lastTs = now;
+    lastTs = now;
+    updateAnims(now);
+
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Sky night gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, cssH);
+    sky.addColorStop(0, '#0a1020');
+    sky.addColorStop(1, '#121a2e');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+
+    // Ground
+    ctx.fillStyle = '#152033';
+    ctx.fillRect(minX, minY, worldW, worldH);
+
+    // Nile
+    const nileX = 420 * SCALE;
+    const nileGrad = ctx.createLinearGradient(nileX - 50, 0, nileX + 50, 0);
+    nileGrad.addColorStop(0, 'rgba(20,60,90,0.15)');
+    nileGrad.addColorStop(0.5, 'rgba(40,110,160,0.55)');
+    nileGrad.addColorStop(1, 'rgba(20,60,90,0.15)');
+    ctx.fillStyle = nileGrad;
+    ctx.fillRect(nileX - 48, minY, 96, worldH);
+    // water shimmer
+    ctx.strokeStyle = 'rgba(120,190,230,0.12)';
+    ctx.lineWidth = 2;
+    for (let y = minY; y < maxY; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(nileX - 30, y + (now / 80) % 40);
+      ctx.quadraticCurveTo(nileX, y + 20, nileX + 30, y + (now / 80) % 40);
+      ctx.stroke();
     }
 
-    for (const [id, g] of stationNodes) {
-      const ring = g.querySelector('.sy-station-ring');
-      if (!ring) continue;
-      if (selected === id) {
-        ring.setAttribute('stroke', '#fff8d6');
-        ring.setAttribute('stroke-width', '3');
-        ring.setAttribute('fill', '#2a3858');
-      } else if (highlights.has(id)) {
-        ring.setAttribute('stroke', '#f0d56a');
-        ring.setAttribute('stroke-width', '2.8');
-        ring.setAttribute('fill', '#243450');
-      } else {
-        ring.setAttribute('stroke', '#d4af37');
-        ring.setAttribute('stroke-width', '2');
-        ring.setAttribute('fill', '#1a2438');
+    // Buildings
+    for (const b of buildings) {
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      if (b.lit) {
+        ctx.fillStyle = 'rgba(255,220,120,0.35)';
+        const wx = b.x + 4;
+        const wy = b.y + 4;
+        ctx.fillRect(wx, wy, 4, 4);
+        ctx.fillRect(wx + 8, wy + 6, 3, 3);
       }
     }
 
-    gTokens.innerHTML = '';
-    const lastKnown = view.mrX?.lastKnownPos;
-    const livePos = view.mrX?.pos;
-    const showLive = opts.showMrXLive !== undefined ? opts.showMrXLive : livePos != null;
+    // Roads by mode (draw order)
+    drawEdges('taxi');
+    drawEdges('bus');
+    drawEdges('metro');
+    drawEdges('river');
 
-    if (lastKnown != null && (!showLive || lastKnown !== livePos)) {
+    // Station platforms
+    for (const s of map.stations) {
+      const p = worldOf(s);
+      const hl = highlights.has(s.id);
+      const sel = selectedStation === s.id;
+
+      // Platform
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, hl ? 16 : 13, 0, Math.PI * 2);
+      ctx.fillStyle = hl ? 'rgba(240,213,106,0.25)' : 'rgba(20,28,44,0.92)';
+      ctx.fill();
+      ctx.lineWidth = hl || sel ? 3.2 : 2;
+      ctx.strokeStyle = hl || sel ? '#f0d56a' : '#c9a227';
+      ctx.stroke();
+
+      if (hl) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 20 + Math.sin(now / 200) * 2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(240,213,106,0.45)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Number
+      ctx.fillStyle = '#f5e6b0';
+      ctx.font = `800 ${hl ? 11 : 10}px Cairo,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(s.id), p.x, p.y);
+
+      // Name when zoomed
+      if (zoom > 0.7) {
+        ctx.fillStyle = 'rgba(232,212,139,0.88)';
+        ctx.font = '700 9px Cairo,sans-serif';
+        ctx.fillText(s.nameAr || '', p.x, p.y + 20);
+      }
+    }
+
+    // Ambient traffic
+    for (const a of ambient) {
+      const e = a.edge;
+      const t = a.t;
+      const x = e.ax + (e.bx - e.ax) * t;
+      const y = e.ay + (e.by - e.ay) * t;
+      const ang = Math.atan2(e.by - e.ay, e.bx - e.ax) + (a.dir < 0 ? Math.PI : 0);
+      drawVehicle(ctx, x, y, ang, a.kind, a.kind === 'bus' ? '#1f9d66' : '#e6c84a', 0.75);
+    }
+
+    // Pieces
+    const view = lastView || {};
+    // Ghost last known
+    const lastKnown = view.mrX?.lastKnownPos;
+    const liveX = view.mrX?.pos;
+    if (lastKnown != null && liveX == null) {
       const s = stationsById.get(lastKnown);
       if (s) {
-        const g = el('g', {
-          class: 'sy-token sy-token-ghost',
-          transform: `translate(${s.x},${s.y})`,
-          'pointer-events': 'none',
-        });
-        g.appendChild(
-          el('circle', {
-            r: TOKEN_R,
-            fill: 'rgba(20,20,28,0.35)',
-            stroke: 'rgba(212,175,55,0.55)',
-            'stroke-width': 2,
-            'stroke-dasharray': '4 3',
-          }),
-        );
-        const t = el('text', {
-          y: 5,
-          'text-anchor': 'middle',
-          fill: 'rgba(212,175,55,0.75)',
-          'font-size': '11',
-          'font-weight': '900',
-          'font-family': 'Cairo, sans-serif',
-        });
-        t.textContent = '؟';
-        g.appendChild(t);
-        gTokens.appendChild(g);
+        const w = worldOf(s);
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 18, 0, Math.PI * 2);
+        ctx.strokeStyle = '#d4af37';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(10,10,16,0.5)';
+        ctx.fill();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#d4af37';
+        ctx.font = '900 12px Cairo,sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('؟', w.x, w.y);
+        ctx.restore();
       }
     }
 
-    const dets = view.detectives || {};
-    for (const color of ['blue', 'red', 'green', 'purple']) {
-      const d = dets[color];
-      if (!d || d.pos == null) continue;
-      const s = stationsById.get(d.pos);
-      if (!s) continue;
-      const fill = DET_FILL[color] || '#888';
-      const g = el('g', {
-        class: `sy-token sy-token-${color}`,
-        transform: `translate(${s.x},${s.y})`,
-        filter: 'url(#sy-token-glow)',
-        'pointer-events': 'none',
-      });
-      g.appendChild(
-        el('circle', {
-          r: TOKEN_R,
-          fill,
-          stroke: 'rgba(255,255,255,0.65)',
-          'stroke-width': 2,
-        }),
-      );
-      const letter = { blue: 'أ', red: 'ح', green: 'خ', purple: 'ب' }[color] || '';
-      const t = el('text', {
-        y: 4.5,
-        'text-anchor': 'middle',
-        fill: '#fff',
-        'font-size': '11',
-        'font-weight': '800',
-        'font-family': 'Cairo, sans-serif',
-      });
-      t.textContent = letter;
-      g.appendChild(t);
-      gTokens.appendChild(g);
+    for (const c of ['blue', 'red', 'green', 'purple']) {
+      const p = pieces[c];
+      if (p.sid == null && !p.anim) continue;
+      drawVehicle(ctx, p.x, p.y, p.angle, p.ticket || 'taxi', DET_COLORS[c], 1, c);
     }
 
-    if (showLive && livePos != null) {
-      const s = stationsById.get(livePos);
+    // Mr X live vehicle
+    if (liveX != null || pieces.x.anim) {
+      const p = pieces.x;
+      if (p.sid != null || p.anim) {
+        drawVehicle(ctx, p.x, p.y, p.angle, p.ticket || 'black', '#0a0a0f', 1, 'x');
+      }
+    }
+
+    ctx.restore();
+
+    // Minimap
+    drawMinimap(view);
+
+    raf = requestAnimationFrame(draw);
+  }
+
+  function drawEdges(mode) {
+    for (const e of edges) {
+      if (e.mode !== mode) continue;
+      ctx.save();
+      if (mode === 'taxi') {
+        ctx.strokeStyle = '#2a3344';
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        // lane dash
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([10, 10]);
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (mode === 'bus') {
+        ctx.strokeStyle = 'rgba(31,157,102,0.75)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+      } else if (mode === 'metro') {
+        ctx.strokeStyle = 'rgba(220,60,60,0.9)';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([12, 6]);
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // rails twin
+        ctx.strokeStyle = 'rgba(255,180,180,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+      } else if (mode === 'river') {
+        ctx.strokeStyle = 'rgba(80,160,210,0.55)';
+        ctx.lineWidth = 6;
+        ctx.setLineDash([8, 6]);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawVehicle(c, x, y, angle, kind, color, alpha = 1, label = '') {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle + Math.PI / 2);
+    c.globalAlpha = alpha;
+
+    // shadow
+    c.fillStyle = 'rgba(0,0,0,0.35)';
+    c.beginPath();
+    c.ellipse(2, 4, 11, 16, 0, 0, Math.PI * 2);
+    c.fill();
+
+    if (kind === 'bus') {
+      // Bus body
+      const grd = c.createLinearGradient(-10, -18, 10, 18);
+      grd.addColorStop(0, shade(color, 25));
+      grd.addColorStop(1, shade(color, -25));
+      c.fillStyle = grd;
+      roundRect(c, -10, -20, 20, 40, 4);
+      c.fill();
+      c.strokeStyle = shade(color, -40);
+      c.lineWidth = 1.2;
+      c.stroke();
+      // windows
+      c.fillStyle = '#1e293b';
+      for (let i = 0; i < 3; i++) {
+        c.fillRect(-7, -14 + i * 10, 14, 6);
+      }
+      // door
+      c.fillStyle = 'rgba(255,255,255,0.15)';
+      c.fillRect(4, 4, 4, 12);
+    } else if (kind === 'metro') {
+      // Tram/metro
+      const grd = c.createLinearGradient(-9, -22, 9, 22);
+      grd.addColorStop(0, shade(color === '#0a0a0f' ? '#444' : color, 20));
+      grd.addColorStop(1, shade(color === '#0a0a0f' ? '#222' : color, -30));
+      c.fillStyle = grd;
+      roundRect(c, -9, -22, 18, 44, 6);
+      c.fill();
+      c.strokeStyle = '#fca5a5';
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.fillStyle = '#0f172a';
+      c.fillRect(-6, -16, 12, 8);
+      c.fillRect(-6, -4, 12, 8);
+      c.fillRect(-6, 8, 12, 8);
+      // pantograph
+      c.strokeStyle = '#94a3b8';
+      c.beginPath();
+      c.moveTo(0, -22);
+      c.lineTo(0, -28);
+      c.stroke();
+    } else if (kind === 'black') {
+      // Dark stealth car / river boat-ish
+      c.fillStyle = '#111';
+      roundRect(c, -9, -16, 18, 32, 5);
+      c.fill();
+      c.strokeStyle = '#d4af37';
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.fillStyle = '#1e293b';
+      c.fillRect(-6, -6, 12, 10);
+    } else {
+      // Taxi / detective car
+      const body = color || '#e6c84a';
+      const grd = c.createLinearGradient(-9, -15, 9, 15);
+      grd.addColorStop(0, shade(body, 30));
+      grd.addColorStop(0.5, body);
+      grd.addColorStop(1, shade(body, -25));
+      c.fillStyle = grd;
+      // body
+      c.beginPath();
+      c.moveTo(0, -16);
+      c.quadraticCurveTo(10, -12, 9, 0);
+      c.quadraticCurveTo(10, 14, 0, 16);
+      c.quadraticCurveTo(-10, 14, -9, 0);
+      c.quadraticCurveTo(-10, -12, 0, -16);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = shade(body, -45);
+      c.lineWidth = 1.2;
+      c.stroke();
+      // cabin
+      c.fillStyle = '#1e293b';
+      roundRect(c, -6, -4, 12, 10, 2);
+      c.fill();
+      // taxi light
+      if (kind === 'taxi' || body === '#e6c84a') {
+        c.fillStyle = '#f5c518';
+        c.fillRect(-3, -12, 6, 3);
+      }
+      // wheels
+      c.fillStyle = '#111';
+      c.fillRect(-11, -8, 3, 7);
+      c.fillRect(8, -8, 3, 7);
+      c.fillRect(-11, 4, 3, 7);
+      c.fillRect(8, 4, 3, 7);
+    }
+
+    // Label badge
+    if (label) {
+      c.rotate(-(angle + Math.PI / 2));
+      c.fillStyle = label === 'x' ? '#d4af37' : '#fff';
+      c.font = '900 11px Cairo,sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const letter =
+        label === 'x' ? 'X' : { blue: 'أ', red: 'ح', green: 'خ', purple: 'ب' }[label] || '';
+      c.strokeStyle = 'rgba(0,0,0,0.55)';
+      c.lineWidth = 3;
+      c.strokeText(letter, 0, -26);
+      c.fillText(letter, 0, -26);
+    }
+
+    // Motion lines when animating
+    c.restore();
+  }
+
+  function drawMinimap(view) {
+    const mm = minimapRect();
+    ctx.save();
+    // panel
+    ctx.fillStyle = 'rgba(8,12,22,0.88)';
+    ctx.strokeStyle = 'rgba(212,175,55,0.4)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, mm.x - 2, mm.y - 2, mm.w + 4, mm.h + 4, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    const sx = mm.w / worldW;
+    const sy = mm.h / worldH;
+
+    // roads
+    ctx.save();
+    ctx.translate(mm.x, mm.y);
+    ctx.beginPath();
+    for (const e of edges) {
+      if (e.mode === 'river') continue;
+      ctx.moveTo((e.ax - minX) * sx, (e.ay - minY) * sy);
+      ctx.lineTo((e.bx - minX) * sx, (e.by - minY) * sy);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // nile
+    const nx = (420 * SCALE - minX) * sx;
+    ctx.fillStyle = 'rgba(50,120,180,0.35)';
+    ctx.fillRect(nx - 3, 0, 6, mm.h);
+
+    // pieces
+    for (const c of ['blue', 'red', 'green', 'purple']) {
+      const p = pieces[c];
+      if (p.sid == null && !p.anim) continue;
+      ctx.fillStyle = DET_COLORS[c];
+      ctx.beginPath();
+      ctx.arc((p.x - minX) * sx, (p.y - minY) * sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (view?.mrX?.pos != null || pieces.x.anim) {
+      const p = pieces.x;
+      ctx.fillStyle = '#d4af37';
+      ctx.beginPath();
+      ctx.arc((p.x - minX) * sx, (p.y - minY) * sy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (view?.mrX?.lastKnownPos != null) {
+      const s = stationsById.get(view.mrX.lastKnownPos);
       if (s) {
-        const g = el('g', {
-          class: 'sy-token sy-token-x',
-          transform: `translate(${s.x},${s.y})`,
-          filter: 'url(#sy-token-glow)',
-          'pointer-events': 'none',
-        });
-        g.appendChild(
-          el('circle', {
-            r: TOKEN_R + 2,
-            fill: '#0a0a0f',
-            stroke: '#f0d56a',
-            'stroke-width': 2.6,
-          }),
-        );
-        const t = el('text', {
-          y: 5,
-          'text-anchor': 'middle',
-          fill: '#f0d56a',
-          'font-size': '12',
-          'font-weight': '900',
-          'font-family': 'Cairo, sans-serif',
-        });
-        t.textContent = 'X';
-        g.appendChild(t);
-        gTokens.appendChild(g);
+        const w = worldOf(s);
+        ctx.strokeStyle = '#d4af37';
+        ctx.beginPath();
+        ctx.arc((w.x - minX) * sx, (w.y - minY) * sy, 3.5, 0, Math.PI * 2);
+        ctx.stroke();
       }
+    }
+
+    // viewport
+    ctx.strokeStyle = 'rgba(240,213,106,0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(
+      (camX - minX) * sx,
+      (camY - minY) * sy,
+      (cssW / zoom) * sx,
+      (cssH / zoom) * sy,
+    );
+    ctx.restore();
+
+    // label
+    ctx.fillStyle = 'rgba(232,212,139,0.75)';
+    ctx.font = '700 10px Cairo,sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('خريطة', mm.x + 4, mm.y - 6);
+    ctx.restore();
+  }
+
+  function render(opts = {}) {
+    lastView = opts.view || lastView;
+    highlights = new Set(opts.highlights || []);
+    selectedStation = opts.selectedStation ?? null;
+    if (opts.showMrXLive === false && lastView?.mrX) {
+      // keep fog as projection already does
+    }
+    // Mid-double override pos for X
+    if (lastView?.mrX?.pos != null) {
+      syncPiecesFromView(lastView);
+    } else {
+      syncPiecesFromView(lastView);
     }
   }
 
   function focusStation(id, animate = true) {
     const s = stationsById.get(id);
     if (!s) return;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width < 10) return;
-    const targetScale = clamp(Math.max(scale, 1.15), 1.15, 2.4);
-    const cx = vbX + vbW / 2;
-    const cy = vbY + vbH / 2;
-    const nextTx = cx - s.x * targetScale;
-    const nextTy = cy - s.y * targetScale;
+    const w = worldOf(s);
+    const targetZoom = clamp(Math.max(zoom, 1.1), 1.1, 2.2);
+    const tx = w.x - cssW / (2 * targetZoom);
+    const ty = w.y - cssH / (2 * targetZoom);
     if (!animate) {
-      scale = targetScale;
-      tx = nextTx;
-      ty = nextTy;
-      applyTransform();
+      zoom = targetZoom;
+      camX = tx;
+      camY = ty;
+      clampCam();
       return;
     }
-    const from = { scale, tx, ty };
+    const from = { zoom, camX, camY };
     const t0 = performance.now();
-    const dur = 280;
+    const dur = 320;
     function step(now) {
       const u = Math.min(1, (now - t0) / dur);
       const e = 1 - Math.pow(1 - u, 3);
-      scale = from.scale + (targetScale - from.scale) * e;
-      tx = from.tx + (nextTx - from.tx) * e;
-      ty = from.ty + (nextTy - from.ty) * e;
-      applyTransform();
+      zoom = from.zoom + (targetZoom - from.zoom) * e;
+      camX = from.camX + (tx - from.camX) * e;
+      camY = from.camY + (ty - from.camY) * e;
+      clampCam();
       if (u < 1) requestAnimationFrame(step);
     }
     requestAnimationFrame(step);
   }
 
   function destroy() {
+    running = false;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', onResize);
     while (host.firstChild) host.removeChild(host.firstChild);
-    pointers.clear();
-    onStationClick = null;
   }
 
+  function onResize() {
+    const z = zoom;
+    const cx = camX + cssW / (2 * zoom);
+    const cy = camY + cssH / (2 * zoom);
+    resize();
+    zoom = z;
+    camX = cx - cssW / (2 * zoom);
+    camY = cy - cssH / (2 * zoom);
+    clampCam();
+  }
+  window.addEventListener('resize', onResize);
+
   fitToHost();
+  raf = requestAnimationFrame(draw);
 
   return {
-    svg,
     render,
     fitToHost,
     focusStation,
     destroy,
+    playMove,
+    stationScreenPos,
     setOnStationClick(fn) {
       onStationClick = fn;
     },
-    getScale: () => scale,
+    getScale: () => zoom,
     stationsById,
   };
 }
 
-function el(tag, attrs = {}) {
-  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null) continue;
-    n.setAttribute(k, String(v));
-  }
-  return n;
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
 }
 
 function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
 
-function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-function mid(a, b) {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy || 1;
+  let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  const nx = x1 + t * dx;
+  const ny = y1 + t * dy;
+  return Math.hypot(px - nx, py - ny);
 }
