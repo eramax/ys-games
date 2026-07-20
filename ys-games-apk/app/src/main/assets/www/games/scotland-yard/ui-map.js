@@ -1,20 +1,22 @@
 /**
- * Scotland Yard · Cairo — 3D city view (Three.js).
- * Extruded buildings, roads, Nile, human figures boarding vehicles.
- * Same public API as previous map view.
+ * Scotland Yard · Cairo — car-game style top-down city (2D canvas).
+ * Same visual language as car-game.html: asphalt roads, sidewalks,
+ * buildings, trees, detailed vehicles, people. Not 3D, not map tiles.
  */
 
-const DET_COLORS = Object.freeze({
-  blue: 0x3b82f6,
-  red: 0xef4444,
-  green: 0x22c55e,
-  purple: 0xa855f7,
-});
+const ROAD = '#42585c';
+const SIDEWALK = '#d7c4a3';
+const GRASS = '#1e3a24';
+const GRASS2 = '#14532d';
+const BUILDING = '#1e2535';
+const LINE = 'rgba(255,255,255,0.4)';
+
 const DET_HEX = Object.freeze({
   blue: '#3b82f6',
   red: '#ef4444',
   green: '#22c55e',
   purple: '#a855f7',
+  x: '#d4af37',
 });
 
 function clamp(v, a, b) {
@@ -26,25 +28,27 @@ function easeInOut(t) {
 function easeOut(t) {
   return 1 - Math.pow(1 - t, 3);
 }
-
-function loadThree() {
-  if (window.THREE) return Promise.resolve(window.THREE);
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = './vendor/three.min.js';
-    s.onload = () => (window.THREE ? resolve(window.THREE) : reject(new Error('THREE missing')));
-    s.onerror = () => reject(new Error('Failed to load three.min.js'));
-    document.head.appendChild(s);
-  });
+function shadeColor(hex, pct) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  let r = ((n >> 16) & 255) + pct;
+  let g = ((n >> 8) & 255) + pct;
+  let b = (n & 255) + pct;
+  r = Math.max(0, Math.min(255, r));
+  g = Math.max(0, Math.min(255, g));
+  b = Math.max(0, Math.min(255, b));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+function seeded(x, y) {
+  const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return s - Math.floor(s);
 }
 
-/** WebAudio SFX — muted by default */
+/** Muted-by-default audio */
 function createSyAudio() {
   let ctx = null;
   let ambientNodes = null;
   let engineNodes = null;
   let muted = true;
-
   function ac() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -70,18 +74,18 @@ function createSyAudio() {
     o.start(t0);
     o.stop(t0 + dur + 0.02);
   }
-  function noiseBurst(dur, vol = 0.04, filterFreq = 800) {
+  function noiseBurst(dur, vol = 0.04, ff = 800) {
     const c = ac();
     if (!c || muted) return;
     const n = Math.floor(c.sampleRate * dur);
     const buf = c.createBuffer(1, n, c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
     const src = c.createBufferSource();
     src.buffer = buf;
     const f = c.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = filterFreq;
+    f.frequency.value = ff;
     const g = c.createGain();
     g.gain.value = vol;
     src.connect(f);
@@ -102,21 +106,19 @@ function createSyAudio() {
     },
     doorOpen() {
       tone(420, 0.12, 'triangle', 0.06);
-      noiseBurst(0.15, 0.03, 1200);
+      noiseBurst(0.12, 0.03, 1100);
     },
     doorClose() {
       tone(180, 0.1, 'triangle', 0.07);
-      noiseBurst(0.08, 0.045, 600);
+      noiseBurst(0.08, 0.04, 500);
     },
     footstep() {
-      noiseBurst(0.05, 0.025, 400);
+      noiseBurst(0.04, 0.022, 350);
     },
     engineStart(kind) {
-      if (kind === 'metro') {
-        tone(90, 0.4, 'sawtooth', 0.04);
-        tone(180, 0.5, 'sine', 0.03, 0.1);
-      } else if (kind === 'bus') tone(70, 0.35, 'sawtooth', 0.05);
-      else tone(95, 0.25, 'sawtooth', 0.045);
+      if (kind === 'metro') tone(90, 0.35, 'sawtooth', 0.04);
+      else if (kind === 'bus') tone(65, 0.3, 'sawtooth', 0.05);
+      else tone(95, 0.22, 'sawtooth', 0.045);
     },
     startEngineLoop(kind) {
       this.stopEngineLoop();
@@ -127,26 +129,24 @@ function createSyAudio() {
       const g = c.createGain();
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
+      o.type = 'sawtooth';
+      o2.type = 'sine';
       if (kind === 'metro') {
-        o.type = 'sawtooth';
-        o.frequency.value = 72;
-        o2.frequency.value = 144;
-        f.frequency.value = 400;
-        g.gain.value = 0.028;
+        o.frequency.value = 70;
+        o2.frequency.value = 140;
+        f.frequency.value = 380;
+        g.gain.value = 0.026;
       } else if (kind === 'bus') {
-        o.type = 'sawtooth';
-        o.frequency.value = 58;
-        o2.frequency.value = 29;
-        f.frequency.value = 280;
-        g.gain.value = 0.032;
+        o.frequency.value = 55;
+        o2.frequency.value = 28;
+        f.frequency.value = 260;
+        g.gain.value = 0.03;
       } else {
-        o.type = 'sawtooth';
         o.frequency.value = 88;
         o2.frequency.value = 176;
-        f.frequency.value = 500;
-        g.gain.value = 0.026;
+        f.frequency.value = 480;
+        g.gain.value = 0.024;
       }
-      o2.type = 'sine';
       o.connect(f);
       o2.connect(f);
       f.connect(g);
@@ -164,8 +164,8 @@ function createSyAudio() {
       engineNodes = null;
     },
     horn() {
-      tone(420, 0.15, 'square', 0.05);
-      tone(520, 0.12, 'square', 0.04, 0.08);
+      tone(420, 0.12, 'square', 0.05);
+      tone(520, 0.1, 'square', 0.035, 0.07);
     },
     startAmbient() {
       if (ambientNodes || muted) return;
@@ -174,20 +174,20 @@ function createSyAudio() {
       const len = c.sampleRate * 2;
       const buf = c.createBuffer(1, len, c.sampleRate);
       const d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.4;
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.35;
       const src = c.createBufferSource();
       src.buffer = buf;
       src.loop = true;
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
-      f.frequency.value = 380;
+      f.frequency.value = 360;
       const g = c.createGain();
-      g.gain.value = 0.018;
+      g.gain.value = 0.016;
       const o = c.createOscillator();
       o.type = 'sine';
-      o.frequency.value = 48;
+      o.frequency.value = 46;
       const g2 = c.createGain();
-      g2.gain.value = 0.012;
+      g2.gain.value = 0.01;
       src.connect(f);
       f.connect(g);
       g.connect(c.destination);
@@ -209,55 +209,324 @@ function createSyAudio() {
   };
 }
 
+/** Car-game style vehicle (taxi / bus / metro / dark) */
+function drawVehicle(ctx, x, y, angle, kind, color, doorOpen = 0, passenger = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  const door = clamp(doorOpen, 0, 1);
+
+  if (kind === 'bus') {
+    const w = 28;
+    const h = 52;
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    g.addColorStop(0, shadeColor('#1f9d66', 25));
+    g.addColorStop(1, shadeColor('#1f9d66', -25));
+    ctx.fillStyle = g;
+    roundRectPath(ctx, -w / 2, -h / 2, w, h, 5);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // windows
+    ctx.fillStyle = '#1e293b';
+    for (let i = 0; i < 4; i++) {
+      roundRectPath(ctx, -w / 2 + 4, -h / 2 + 8 + i * 11, w - 8, 7, 2);
+      ctx.fill();
+    }
+    // door open slide
+    ctx.fillStyle = door > 0.05 ? 'rgba(200,240,210,0.55)' : 'rgba(255,255,255,0.2)';
+    roundRectPath(ctx, w / 2 - 3 + door * 10, -4, 6, 18, 2);
+    ctx.fill();
+    // wheels
+    ctx.fillStyle = '#111827';
+    [[-w / 2 - 2, -14], [w / 2 - 1, -14], [-w / 2 - 2, 10], [w / 2 - 1, 10]].forEach(([wx, wy]) => {
+      roundRectPath(ctx, wx, wy, 5, 12, 2);
+      ctx.fill();
+    });
+    if (passenger) {
+      ctx.fillStyle = '#e8c4a0';
+      ctx.beginPath();
+      ctx.arc(0, -6, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 8px Cairo,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BUS', 0, h / 2 - 6);
+  } else if (kind === 'metro') {
+    const w = 26;
+    const h = 58;
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    g.addColorStop(0, '#f87171');
+    g.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = g;
+    roundRectPath(ctx, -w / 2, -h / 2, w, h, 8);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#fecaca';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    for (let i = 0; i < 3; i++) {
+      roundRectPath(ctx, -w / 2 + 4, -h / 2 + 10 + i * 16, w - 8, 10, 2);
+      ctx.fill();
+    }
+    // doors gap
+    ctx.fillStyle = `rgba(15,23,42,${0.4 + door * 0.5})`;
+    roundRectPath(ctx, -4 - door * 6, -8, 8 + door * 12, 20, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fca5a5';
+    ctx.stroke();
+    if (passenger) {
+      ctx.fillStyle = '#e8c4a0';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 8px Cairo,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('METRO', 0, h / 2 - 6);
+  } else {
+    // taxi / black car — car-game style
+    const col = kind === 'black' ? '#0a0a0f' : color || '#f5c518';
+    const w = 22;
+    const h = 38;
+    const hw = w / 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 4;
+    const bGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    bGrad.addColorStop(0, shadeColor(col, 35));
+    bGrad.addColorStop(0.35, col);
+    bGrad.addColorStop(1, shadeColor(col, -30));
+    ctx.fillStyle = bGrad;
+    ctx.strokeStyle = shadeColor(col, -50);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -h / 2);
+    ctx.bezierCurveTo(hw * 0.9, -h / 2 + 4, hw, -h / 4, hw, 0);
+    ctx.bezierCurveTo(hw, h / 4, hw * 0.85, h / 2 - 4, 0, h / 2);
+    ctx.bezierCurveTo(-hw * 0.85, h / 2 - 4, -hw, h / 4, -hw, 0);
+    ctx.bezierCurveTo(-hw, -h / 4, -hw * 0.9, -h / 2 + 4, 0, -h / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowColor = 'transparent';
+    // cabin
+    ctx.fillStyle = '#1e293b';
+    roundRectPath(ctx, -7, -6, 14, 12, 3);
+    ctx.fill();
+    // door swing
+    ctx.save();
+    ctx.translate(hw - 2, 2);
+    ctx.rotate(door * 1.2);
+    ctx.fillStyle = shadeColor(col, -8);
+    roundRectPath(ctx, 0, -8, 7, 16, 2);
+    ctx.fill();
+    ctx.strokeStyle = shadeColor(col, -40);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(30,41,59,0.75)';
+    roundRectPath(ctx, 1, -5, 4, 6, 1);
+    ctx.fill();
+    ctx.restore();
+    // taxi light
+    if (kind !== 'black') {
+      ctx.fillStyle = '#fbbf24';
+      roundRectPath(ctx, -5, -h / 2 + 4, 10, 5, 1);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.font = '900 5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TAXI', 0, -h / 2 + 8);
+    } else {
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    // wheels
+    ctx.fillStyle = '#111827';
+    [
+      [-hw - 1, -10],
+      [hw - 3, -10],
+      [-hw - 1, 8],
+      [hw - 3, 8],
+    ].forEach(([wx, wy]) => {
+      roundRectPath(ctx, wx, wy, 5, 10, 2);
+      ctx.fill();
+    });
+    if (passenger) {
+      ctx.fillStyle = '#e8c4a0';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** Top-down person (car-game pedestrian style, clearer) */
+function drawPerson(ctx, x, y, color, isX, walking, walkPhase, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  const bob = walking ? Math.abs(Math.sin(walkPhase * 2)) * 1.2 : 0;
+  ctx.translate(0, -bob);
+  const swing = walking ? Math.sin(walkPhase) * 4 : 0;
+  const swing2 = walking ? Math.sin(walkPhase + Math.PI) * 4 : 0;
+
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(1, 10, 8, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // legs
+  ctx.strokeStyle = isX ? '#111' : shadeColor(color, -40);
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-3, 2);
+  ctx.lineTo(-3 + swing * 0.2, 11 + swing * 0.1);
+  ctx.moveTo(3, 2);
+  ctx.lineTo(3 + swing2 * 0.2, 11 + swing2 * 0.1);
+  ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.ellipse(-3 + swing * 0.2, 12, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(3 + swing2 * 0.2, 12, 2.5, 1.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // body
+  const g = ctx.createLinearGradient(0, -10, 0, 6);
+  if (isX) {
+    g.addColorStop(0, '#2a2a32');
+    g.addColorStop(1, '#0c0c10');
+  } else {
+    g.addColorStop(0, shadeColor(color, 25));
+    g.addColorStop(1, shadeColor(color, -25));
+  }
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -8);
+  ctx.quadraticCurveTo(10, -2, 9, 5);
+  ctx.lineTo(-9, 5);
+  ctx.quadraticCurveTo(-10, -2, 0, -8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = isX ? '#d4af37' : shadeColor(color, -45);
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // arms
+  const a1 = walking ? Math.sin(walkPhase + Math.PI) * 3 : 0;
+  const a2 = walking ? Math.sin(walkPhase) * 3 : 0;
+  ctx.strokeStyle = isX ? '#222' : shadeColor(color, -10);
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(-8, -2);
+  ctx.lineTo(-11, 4 + a1);
+  ctx.moveTo(8, -2);
+  ctx.lineTo(11, 4 + a2);
+  ctx.stroke();
+
+  // head
+  ctx.fillStyle = '#e8c4a0';
+  ctx.beginPath();
+  ctx.arc(0, -12, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  if (isX) {
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.ellipse(0, -15.5, 7.5, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -17, 3.8, Math.PI, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -15.2);
+    ctx.lineTo(4, -15.2);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = shadeColor(color, -50);
+    ctx.beginPath();
+    ctx.arc(0, -14, 5, Math.PI, 0);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
 /**
  * @param {HTMLElement} host
  * @param {object} map
  */
 export function createMapView(host, map) {
   if (!host) throw new Error('createMapView: host required');
-  if (!map?.stations?.length) throw new Error('createMapView: map.stations required');
+  if (!map?.stations?.length) throw new Error('map.stations required');
 
   while (host.firstChild) host.removeChild(host.firstChild);
   host.classList.add('sy-map-host');
   host.style.cssText =
-    'position:relative;overflow:hidden;touch-action:none;width:100%;height:100%;background:#0a1424;';
+    'position:relative;overflow:hidden;touch-action:none;width:100%;height:100%;background:#0d1117;';
 
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:absolute;inset:0;';
-  host.appendChild(wrap);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sy-city-canvas';
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;';
+  host.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
 
-  // Minimap 2D
-  const mini = document.createElement('canvas');
-  mini.width = 160;
-  mini.height = 160;
-  mini.style.cssText =
-    'position:absolute;left:10px;bottom:12px;z-index:6;width:140px;height:140px;border-radius:10px;border:1.5px solid rgba(212,175,55,.45);background:rgba(8,12,22,.9);cursor:crosshair;touch-action:none;';
-  host.appendChild(mini);
-  const mctx = mini.getContext('2d');
+  const tip = document.createElement('div');
+  tip.textContent = 'اسحب · عجلة للتكبير · اسحب المصغّرة ↙';
+  tip.style.cssText =
+    'position:absolute;top:8px;right:8px;z-index:5;font:700 11px Cairo,sans-serif;color:rgba(230,210,140,.9);background:rgba(13,17,23,.85);border:1px solid rgba(245,197,24,.3);padding:6px 12px;border-radius:999px;pointer-events:none;';
+  host.appendChild(tip);
 
   const caption = document.createElement('div');
   caption.style.cssText =
-    'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;font:800 13px Cairo,sans-serif;color:#1a1408;background:linear-gradient(135deg,#e8d48b,#d4af37);padding:8px 16px;border-radius:12px;pointer-events:none;display:none;box-shadow:0 6px 24px rgba(0,0,0,.4);white-space:nowrap;max-width:90vw;';
+    'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;font:800 13px Cairo,sans-serif;color:#0d1117;background:linear-gradient(135deg,#f5c518,#e0a800);padding:8px 16px;border-radius:12px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none;white-space:nowrap;';
   host.appendChild(caption);
 
-  const tip = document.createElement('div');
-  tip.textContent = 'مدينة ثلاثية الأبعاد · اسحب · عجلة للتقريب · اسحب المصغّرة';
-  tip.style.cssText =
-    'position:absolute;top:8px;right:8px;z-index:6;font:700 11px Cairo,sans-serif;color:rgba(232,212,139,.9);background:rgba(8,12,22,.78);border:1px solid rgba(212,175,55,.3);padding:6px 12px;border-radius:999px;pointer-events:none;max-width:70vw;';
-  host.appendChild(tip);
-
   const audio = createSyAudio();
-  const unlockAudio = () => {
-    audio.unlock();
-    host.removeEventListener('pointerdown', unlockAudio);
-  };
-  host.addEventListener('pointerdown', unlockAudio);
+  host.addEventListener(
+    'pointerdown',
+    () => {
+      audio.unlock();
+    },
+    { once: true },
+  );
 
   const muteBtn = document.createElement('button');
   muteBtn.type = 'button';
   muteBtn.textContent = '🔇 مكتوم';
   muteBtn.style.cssText =
-    'position:absolute;top:8px;left:8px;z-index:8;font:800 12px Cairo,sans-serif;color:#e8d48b;background:rgba(8,12,22,.82);border:1px solid rgba(212,175,55,.35);padding:6px 12px;border-radius:999px;cursor:pointer;';
+    'position:absolute;top:8px;left:8px;z-index:7;font:800 12px Cairo,sans-serif;color:#f5c518;background:rgba(13,17,23,.88);border:1px solid rgba(245,197,24,.35);padding:6px 12px;border-radius:999px;cursor:pointer;';
   muteBtn.onclick = (e) => {
     e.stopPropagation();
     audio.unlock();
@@ -270,560 +539,257 @@ export function createMapView(host, map) {
   host.appendChild(muteBtn);
 
   const stationsById = new Map(map.stations.map((s) => [s.id, s]));
-  const BW = map.basemapWidth || 2048;
-  const BH = map.basemapHeight || 2048;
-  // Map pixel → 3D world (X right, Z down on map)
-  const S = 0.045; // ~92 world units across
-  const to3 = (x, y) => ({ x: (x - BW / 2) * S, z: (y - BH / 2) * S });
+  // Tight world around stations (not empty 2048 void)
+  let sbMinX = Infinity;
+  let sbMinY = Infinity;
+  let sbMaxX = -Infinity;
+  let sbMaxY = -Infinity;
+  for (const s of map.stations) {
+    if (s.x < sbMinX) sbMinX = s.x;
+    if (s.y < sbMinY) sbMinY = s.y;
+    if (s.x > sbMaxX) sbMaxX = s.x;
+    if (s.y > sbMaxY) sbMaxY = s.y;
+  }
+  const PAD = 140;
+  const minX = sbMinX - PAD;
+  const minY = sbMinY - PAD;
+  const maxX = sbMaxX + PAD;
+  const maxY = sbMaxY + PAD;
+  const W = maxX - minX;
+  const H = maxY - minY;
+  const worldW = W;
+  const worldH = H;
+  // Nile through station bbox
+  const nileX = sbMinX + (sbMaxX - sbMinX) * 0.38;
+
+  const edges = (map.edges || [])
+    .map((e) => {
+      const a = stationsById.get(e.a);
+      const b = stationsById.get(e.b);
+      if (!a || !b) return null;
+      return { ...e, ax: a.x, ay: a.y, bx: b.x, by: b.y };
+    })
+    .filter(Boolean);
+
+  // Dense car-game style city blocks
+  const buildings = [];
+  const CELL = 36;
+  for (let gy = minY + 20; gy < maxY - 20; gy += CELL) {
+    for (let gx = minX + 20; gx < maxX - 20; gx += CELL) {
+      const cx = gx + CELL / 2;
+      const cy = gy + CELL / 2;
+      if (Math.abs(cx - nileX) < 55) continue;
+      let nearRoad = false;
+      let onRoad = false;
+      for (const e of edges) {
+        const d = distToSeg(cx, cy, e.ax, e.ay, e.bx, e.by);
+        if (d < 18) {
+          onRoad = true;
+          break;
+        }
+        if (d < 55) nearRoad = true;
+      }
+      for (const s of map.stations) {
+        if (Math.hypot(s.x - cx, s.y - cy) < 36) {
+          onRoad = true;
+          break;
+        }
+      }
+      if (onRoad) continue;
+      const r = seeded(Math.floor(gx), Math.floor(gy));
+      // denser near roads, some blocks farther
+      if (!nearRoad && r < 0.55) continue;
+      if (nearRoad && r < 0.12) continue;
+      const bw = 22 + r * 16;
+      const bh = 22 + ((r * 11) % 1) * 18;
+      buildings.push({
+        x: cx - bw / 2,
+        y: cy - bh / 2,
+        w: bw,
+        h: bh,
+        color: r > 0.75 ? '#2a3348' : r > 0.45 ? '#1e2535' : r > 0.25 ? '#252038' : '#1a2230',
+        lit: r > 0.68,
+      });
+    }
+  }
+
+  // Trees / park props
+  const trees = [];
+  for (const p of map.parks || []) {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + seeded(p.x, i) * 0.5;
+      const rr = (p.r || 50) * (0.25 + seeded(i, p.y) * 0.6);
+      trees.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr });
+    }
+  }
+  // Extra street trees along roads
+  for (const e of edges) {
+    if (e.mode !== 'taxi') continue;
+    if (seeded(e.a, e.b) < 0.4) continue;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const x = e.ax + (e.bx - e.ax) * t;
+      const y = e.ay + (e.by - e.ay) * t;
+      const dx = e.bx - e.ax;
+      const dy = e.by - e.ay;
+      const len = Math.hypot(dx, dy) || 1;
+      trees.push({ x: x + (-dy / len) * 20, y: y + (dx / len) * 20 });
+    }
+  }
+
+  // Ambient traffic cars
+  const traffic = [];
+  for (const e of edges) {
+    if (e.mode === 'river' || e.mode === 'metro') continue;
+    if (seeded(e.a, e.b) < 0.55) continue;
+    traffic.push({
+      e,
+      t: seeded(e.b, e.a),
+      speed: 0.00008 + seeded(e.a * 3, e.b) * 0.00012,
+      color: ['#94a3b8', '#64748b', '#475569', '#f5c518', '#38bdf8'][
+        Math.floor(seeded(e.a + 1, e.b) * 5)
+      ],
+      kind: e.mode === 'bus' ? 'bus' : 'taxi',
+    });
+  }
+
+  // Camera — user controlled, no auto zoom
+  let camX = 0;
+  let camY = 0;
+  let zoom = 1;
+  let cssW = 1;
+  let cssH = 1;
+  let dpr = 1;
 
   let onStationClick = null;
   let lastView = null;
   let highlights = new Set();
   let running = true;
   let raf = 0;
-  let THREE = null;
-  let scene, camera, renderer, root;
-  let raycaster, pointerNdc;
-  let groundPlane;
-
-  // Camera control (no auto zoom during moves)
-  let camTarget = { x: 0, y: 0, z: 0 };
-  let camDist = 48;
-  let camPitch = 0.72; // radians from horizontal-ish top-down
-  let camYaw = -0.4;
-  let dragging = false;
-  let dragMode = null; // 'pan' | 'orbit'
-  let lastPtr = null;
-  let minimapDrag = false;
 
   const pieces = {};
   for (const k of ['x', 'blue', 'red', 'green', 'purple']) {
     pieces[k] = {
       sid: null,
       x: 0,
-      z: 0,
+      y: 0,
       angle: 0,
       walking: false,
       walkPhase: 0,
       journey: null,
-      group: null,
-      vehicle: null,
-      color: k === 'x' ? 0xd4af37 : DET_COLORS[k],
+      color: DET_HEX[k] || '#d4af37',
     };
   }
 
-  const stationMeshes = new Map(); // id -> mesh
-  const edges3 = [];
-
-  function setCaption(text) {
-    if (!text) {
+  function setCaption(t) {
+    if (!t) {
       caption.style.display = 'none';
       return;
     }
-    caption.textContent = text;
+    caption.textContent = t;
     caption.style.display = 'block';
   }
 
-  function pathForMove(fromSid, toSid, ticket) {
-    const a = stationsById.get(fromSid);
-    const b = stationsById.get(toSid);
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = host.getBoundingClientRect();
+    cssW = Math.max(1, r.width);
+    cssH = Math.max(1, r.height);
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function fitToHost() {
+    resize();
+    const zx = cssW / worldW;
+    const zy = cssH / worldH;
+    zoom = Math.min(zx, zy) * 0.98;
+    camX = minX + worldW / 2 - cssW / (2 * zoom);
+    camY = minY + worldH / 2 - cssH / (2 * zoom);
+    clampCam();
+  }
+
+  function clampCam() {
+    const vw = cssW / zoom;
+    const vh = cssH / zoom;
+    if (vw >= worldW) camX = minX - (vw - worldW) / 2;
+    else camX = clamp(camX, minX, maxX - vw);
+    if (vh >= worldH) camY = minY - (vh - worldH) / 2;
+    else camY = clamp(camY, minY, maxY - vh);
+  }
+
+  function screenToWorld(sx, sy) {
+    return { x: camX + sx / zoom, y: camY + sy / zoom };
+  }
+  function worldToScreen(wx, wy) {
+    return { x: (wx - camX) * zoom, y: (wy - camY) * zoom };
+  }
+
+  function stationAt(sx, sy) {
+    const w = screenToWorld(sx, sy);
+    let best = null;
+    let bd = Math.max(36 / zoom, 28);
+    for (const s of map.stations) {
+      const d = Math.hypot(s.x - w.x, s.y - w.y);
+      if (d < bd) {
+        bd = d;
+        best = s.id;
+      }
+    }
+    return best;
+  }
+
+  function stationScreenPos(id) {
+    const s = stationsById.get(id);
+    if (!s) return null;
+    return worldToScreen(s.x, s.y);
+  }
+
+  function pathForMove(from, to, ticket) {
+    const a = stationsById.get(from);
+    const b = stationsById.get(to);
     if (!a || !b) return null;
-    const A = to3(a.x, a.y);
-    const B = to3(b.x, b.y);
-    const edge = (map.edges || []).find(
-      (e) =>
-        ((e.a === fromSid && e.b === toSid) || (e.a === toSid && e.b === fromSid)) &&
-        (ticket === 'black' || e.mode === ticket || e.mode === 'river'),
-    ) || (map.edges || []).find(
-      (e) => (e.a === fromSid && e.b === toSid) || (e.a === toSid && e.b === fromSid),
-    );
+    const edge =
+      edges.find(
+        (e) =>
+          ((e.a === from && e.b === to) || (e.a === to && e.b === from)) &&
+          (ticket === 'black' || e.mode === ticket || e.mode === 'river'),
+      ) ||
+      edges.find((e) => (e.a === from && e.b === to) || (e.a === to && e.b === from));
     const pts = [];
-    const mx = (A.x + B.x) / 2;
-    const mz = (A.z + B.z) / 2;
-    const dx = B.x - A.x;
-    const dz = B.z - A.z;
-    const len = Math.hypot(dx, dz) || 1;
-    const ox = (-dz / len) * (edge ? 0.8 : 0.3);
-    const oz = (dx / len) * (edge ? 0.8 : 0.3);
-    for (let i = 0; i <= 32; i++) {
-      const t = i / 32;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ox = (-dy / len) * (edge ? 18 : 6);
+    const oy = (dx / len) * (edge ? 18 : 6);
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28;
       const u = 1 - t;
       pts.push({
-        x: u * u * A.x + 2 * u * t * (mx + ox) + t * t * B.x,
-        z: u * u * A.z + 2 * u * t * (mz + oz) + t * t * B.z,
+        x: u * u * a.x + 2 * u * t * (mx + ox) + t * t * b.x,
+        y: u * u * a.y + 2 * u * t * (my + oy) + t * t * b.y,
       });
     }
     return pts;
   }
 
-  function pointOnPath(points, t) {
-    if (!points?.length) return { x: 0, z: 0, angle: 0 };
-    const u = clamp(t, 0, 1) * (points.length - 1);
+  function pointOnPath(pts, t) {
+    const u = clamp(t, 0, 1) * (pts.length - 1);
     const i = Math.floor(u);
     const f = u - i;
-    const p0 = points[i];
-    const p1 = points[Math.min(i + 1, points.length - 1)];
-    const x = p0.x + (p1.x - p0.x) * f;
-    const z = p0.z + (p1.z - p0.z) * f;
-    const angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-    return { x, z, angle };
-  }
-
-  function makeHuman(THREE, color, isX) {
-    const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: isX ? 0x1a1a22 : color,
-      roughness: 0.65,
-      metalness: 0.1,
-    });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe8c4a0, roughness: 0.8 });
-    // legs (cylinder — CapsuleGeometry not in vendored three)
-    const legGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.4, 8);
-    const legL = new THREE.Mesh(legGeo, bodyMat);
-    const legR = new THREE.Mesh(legGeo, bodyMat);
-    legL.position.set(-0.1, 0.22, 0);
-    legR.position.set(0.1, 0.22, 0);
-    legL.name = 'legL';
-    legR.name = 'legR';
-    g.add(legL, legR);
-    // torso
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.45, 10), bodyMat);
-    torso.position.y = 0.62;
-    g.add(torso);
-    // arms
-    const armGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.36, 8);
-    const armL = new THREE.Mesh(armGeo, bodyMat);
-    const armR = new THREE.Mesh(armGeo, bodyMat);
-    armL.position.set(-0.26, 0.7, 0);
-    armR.position.set(0.26, 0.7, 0);
-    armL.name = 'armL';
-    armR.name = 'armR';
-    g.add(armL, armR);
-    // head
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), skin);
-    head.position.y = 1.02;
-    g.add(head);
-    if (isX) {
-      const hat = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.16, 0.18, 0.1, 12),
-        new THREE.MeshStandardMaterial({ color: 0x111111 }),
-      );
-      hat.position.y = 1.14;
-      g.add(hat);
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.22, 0.03, 16),
-        new THREE.MeshStandardMaterial({ color: 0x1a1a1a }),
-      );
-      brim.position.y = 1.1;
-      g.add(brim);
-      const band = new THREE.Mesh(
-        new THREE.TorusGeometry(0.15, 0.015, 6, 16),
-        new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.6 }),
-      );
-      band.rotation.x = Math.PI / 2;
-      band.position.y = 1.1;
-      g.add(band);
-    }
-    g.scale.setScalar(1.65);
-    g.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    return g;
-  }
-
-  function makeVehicle(THREE, kind, color) {
-    const g = new THREE.Group();
-    let body;
-    if (kind === 'bus') {
-      body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.7, 1.8),
-        new THREE.MeshStandardMaterial({ color: 0x1f9d66, roughness: 0.5 }),
-      );
-      body.position.y = 0.4;
-      const win = new THREE.Mesh(
-        new THREE.BoxGeometry(0.85, 0.28, 1.5),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4 }),
-      );
-      win.position.set(0, 0.55, 0);
-      g.add(body, win);
-    } else if (kind === 'metro') {
-      body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.85, 0.75, 2.1),
-        new THREE.MeshStandardMaterial({ color: 0xdc3d3d, roughness: 0.4, metalness: 0.3 }),
-      );
-      body.position.y = 0.45;
-      g.add(body);
-    } else {
-      // taxi / black car
-      const col = kind === 'black' ? 0x0a0a0f : color || 0xf5c518;
-      body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.4, 1.35),
-        new THREE.MeshStandardMaterial({
-          color: col,
-          roughness: 0.45,
-          metalness: kind === 'black' ? 0.5 : 0.2,
-        }),
-      );
-      body.position.y = 0.28;
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.65, 0.32, 0.7),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.3 }),
-      );
-      cabin.position.set(0, 0.52, -0.05);
-      g.add(body, cabin);
-      if (kind !== 'black') {
-        const lamp = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, 0.08, 0.12),
-          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.4 }),
-        );
-        lamp.position.set(0, 0.55, 0.35);
-        g.add(lamp);
-      }
-    }
-    // wheels
-    const wMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
-    const wGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.1, 10);
-    for (const [x, z] of [
-      [-0.38, 0.4],
-      [0.38, 0.4],
-      [-0.38, -0.4],
-      [0.38, -0.4],
-    ]) {
-      const w = new THREE.Mesh(wGeo, wMat);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(x, 0.12, z);
-      g.add(w);
-    }
-    // door indicator (panel)
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.35, 0.45),
-      new THREE.MeshStandardMaterial({
-        color: kind === 'bus' ? 0x14532d : kind === 'metro' ? 0x7f1d1d : 0x333,
-        metalness: 0.3,
-      }),
-    );
-    door.position.set(0.4, 0.38, 0.1);
-    door.name = 'door';
-    g.add(door);
-    g.userData.door = door;
-    g.userData.doorClosed = { x: 0.4, rotY: 0 };
-    g.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    return g;
-  }
-
-  function setDoorOpen(vehicle, amount) {
-    if (!vehicle?.userData?.door) return;
-    const d = vehicle.userData.door;
-    d.position.x = 0.4 + amount * 0.55;
-    d.rotation.y = -amount * 1.1;
-  }
-
-  function buildCity(THREE) {
-    root = new THREE.Group();
-    scene.add(root);
-
-    // Ground
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(BW * S * 1.15, BH * S * 1.15),
-      new THREE.MeshStandardMaterial({ color: 0x1a2332, roughness: 0.95 }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    root.add(ground);
-    groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-
-    // Nile band (approximate center corridor of Cairo map)
-    const nile = new THREE.Mesh(
-      new THREE.PlaneGeometry(BW * S * 0.12, BH * S * 1.05),
-      new THREE.MeshStandardMaterial({
-        color: 0x1a6a9a,
-        roughness: 0.25,
-        metalness: 0.15,
-        transparent: true,
-        opacity: 0.92,
-      }),
-    );
-    nile.rotation.x = -Math.PI / 2;
-    nile.position.set((-0.05 * BW) * S, 0.02, 0);
-    nile.receiveShadow = true;
-    root.add(nile);
-
-    // Parks
-    for (const p of map.parks || []) {
-      const c = to3(p.x, p.y);
-      const park = new THREE.Mesh(
-        new THREE.CircleGeometry((p.r || 60) * S, 20),
-        new THREE.MeshStandardMaterial({ color: 0x1f6b3a, roughness: 0.9 }),
-      );
-      park.rotation.x = -Math.PI / 2;
-      park.position.set(c.x, 0.03, c.z);
-      root.add(park);
-      // simple trees
-      for (let i = 0; i < 5; i++) {
-        const ang = (i / 5) * Math.PI * 2;
-        const tr = new THREE.Group();
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.06, 0.08, 0.4, 6),
-          new THREE.MeshStandardMaterial({ color: 0x5c3a1e }),
-        );
-        trunk.position.y = 0.2;
-        const leaves = new THREE.Mesh(
-          new THREE.SphereGeometry(0.28, 8, 6),
-          new THREE.MeshStandardMaterial({ color: 0x2d8a4e }),
-        );
-        leaves.position.y = 0.5;
-        tr.add(trunk, leaves);
-        tr.position.set(c.x + Math.cos(ang) * p.r * S * 0.45, 0, c.z + Math.sin(ang) * p.r * S * 0.45);
-        root.add(tr);
-      }
-    }
-
-    // Roads from edges
-    for (const e of map.edges || []) {
-      const a = stationsById.get(e.a);
-      const b = stationsById.get(e.b);
-      if (!a || !b) continue;
-      const A = to3(a.x, a.y);
-      const B = to3(b.x, b.y);
-      const dx = B.x - A.x;
-      const dz = B.z - A.z;
-      const len = Math.hypot(dx, dz);
-      const midX = (A.x + B.x) / 2;
-      const midZ = (A.z + B.z) / 2;
-      let color = 0x3a4555;
-      let w = 0.55;
-      let y = 0.04;
-      if (e.mode === 'bus') {
-        color = 0x1a5c3a;
-        w = 0.45;
-        y = 0.05;
-      } else if (e.mode === 'metro') {
-        color = 0x7a2020;
-        w = 0.35;
-        y = 0.06;
-      } else if (e.mode === 'river') {
-        color = 0x2a7aaa;
-        w = 0.4;
-        y = 0.03;
-      } else {
-        color = 0x3d4a5c;
-      }
-      const road = new THREE.Mesh(
-        new THREE.BoxGeometry(w, 0.04, len),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.85 }),
-      );
-      road.position.set(midX, y, midZ);
-      road.rotation.y = Math.atan2(dx, dz);
-      road.receiveShadow = true;
-      root.add(road);
-      edges3.push({ a: e.a, b: e.b, mode: e.mode, A, B });
-    }
-
-    // Buildings — grid, avoid roads/stations
-    const cell = 2.2;
-    const halfW = (BW * S) / 2;
-    const halfH = (BH * S) / 2;
-    const bMat = [
-      new THREE.MeshStandardMaterial({ color: 0x2a3548, roughness: 0.8 }),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 }),
-      new THREE.MeshStandardMaterial({ color: 0x3b2f45, roughness: 0.8 }),
-      new THREE.MeshStandardMaterial({ color: 0x243044, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0x3d3428, roughness: 0.9 }),
-    ];
-    const litMat = new THREE.MeshStandardMaterial({
-      color: 0xffe08a,
-      emissive: 0xf5c518,
-      emissiveIntensity: 0.35,
-    });
-
-    for (let gz = -halfH + cell; gz < halfH - cell; gz += cell) {
-      for (let gx = -halfW + cell; gx < halfW - cell; gx += cell) {
-        // skip nile
-        if (Math.abs(gx - (-0.05 * BW) * S) < BW * S * 0.08) continue;
-        let near = false;
-        for (const s of map.stations) {
-          const p = to3(s.x, s.y);
-          if (Math.hypot(p.x - gx, p.z - gz) < 1.4) {
-            near = true;
-            break;
-          }
-        }
-        if (near) continue;
-        for (const e of edges3) {
-          const d = distToSeg(gx, gz, e.A.x, e.A.z, e.B.x, e.B.z);
-          if (d < 0.7) {
-            near = true;
-            break;
-          }
-        }
-        if (near) continue;
-        const h = 0.6 + Math.abs(Math.sin(gx * 12.3 + gz * 7.1)) * 3.2;
-        if (Math.abs(Math.sin(gx * 3 + gz * 5)) < 0.35) continue;
-        const mat = bMat[Math.floor(Math.abs(Math.sin(gx + gz * 2)) * bMat.length) % bMat.length];
-        const bld = new THREE.Mesh(new THREE.BoxGeometry(1.1, h, 1.1), mat);
-        bld.position.set(gx, h / 2, gz);
-        bld.castShadow = true;
-        bld.receiveShadow = true;
-        root.add(bld);
-        // window lights
-        if (Math.sin(gx * 9 + gz) > 0.4) {
-          const win = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.05), litMat);
-          win.position.set(gx + 0.56, h * 0.6, gz);
-          root.add(win);
-        }
-      }
-    }
-
-    // Stations
-    for (const s of map.stations) {
-      const p = to3(s.x, s.y);
-      const plat = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.55, 0.6, 0.12, 16),
-        new THREE.MeshStandardMaterial({ color: 0x2a3348, metalness: 0.2, roughness: 0.6 }),
-      );
-      plat.position.set(p.x, 0.08, p.z);
-      plat.receiveShadow = true;
-      plat.userData.stationId = s.id;
-      root.add(plat);
-
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.58, 0.04, 6, 20),
-        new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.5, roughness: 0.4 }),
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(p.x, 0.15, p.z);
-      ring.userData.stationId = s.id;
-      ring.userData.isRing = true;
-      root.add(ring);
-
-      // number sprite
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 64;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = 'rgba(15,22,38,0.85)';
-      ctx.beginPath();
-      ctx.arc(32, 32, 28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#d4af37';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.fillStyle = '#fff8e7';
-      ctx.font = 'bold 28px Cairo,sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(s.id), 32, 34);
-      const tex = new THREE.CanvasTexture(canvas);
-      const spr = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }),
-      );
-      spr.scale.set(0.9, 0.9, 1);
-      spr.position.set(p.x, 0.85, p.z);
-      spr.userData.stationId = s.id;
-      root.add(spr);
-
-      stationMeshes.set(s.id, { plat, ring, spr, baseY: 0.15 });
-    }
-
-    // Piece groups
-    for (const k of Object.keys(pieces)) {
-      const isX = k === 'x';
-      const hum = makeHuman(THREE, pieces[k].color, isX);
-      pieces[k].group = hum;
-      hum.visible = false;
-      root.add(hum);
-    }
-  }
-
-  function distToSeg(px, pz, x1, z1, x2, z2) {
-    const dx = x2 - x1;
-    const dz = z2 - z1;
-    const l2 = dx * dx + dz * dz || 1;
-    let t = ((px - x1) * dx + (pz - z1) * dz) / l2;
-    t = clamp(t, 0, 1);
-    return Math.hypot(px - (x1 + t * dx), pz - (z1 + t * dz));
-  }
-
-  function updateCamera() {
-    const tx = camTarget.x;
-    const tz = camTarget.z;
-    const cp = Math.cos(camPitch);
-    const sp = Math.sin(camPitch);
-    camera.position.set(
-      tx + Math.sin(camYaw) * camDist * cp,
-      camDist * sp + 2,
-      tz + Math.cos(camYaw) * camDist * cp,
-    );
-    camera.lookAt(tx, 0.5, tz);
-  }
-
-  function fitToHost() {
-    const w = host.clientWidth || 1;
-    const h = host.clientHeight || 1;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    // Full city overview — no auto zoom-in on player
-    camTarget = { x: 0, y: 0, z: 0 };
-    camDist = 55;
-    camPitch = 0.85;
-    camYaw = -0.35;
-    updateCamera();
-  }
-
-  function focusStation(id) {
-    const s = stationsById.get(id);
-    if (!s) return;
-    const p = to3(s.x, s.y);
-    camTarget.x = p.x;
-    camTarget.z = p.z;
-    // pan only — keep current distance
-    updateCamera();
-  }
-
-  function placePieceAtStation(p, sid) {
-    const s = stationsById.get(sid);
-    if (!s || !p.group) return;
-    const w = to3(s.x, s.y);
-    p.sid = sid;
-    p.x = w.x + 0.4;
-    p.z = w.z + 0.4;
-    p.group.position.set(p.x, 0, p.z);
-    p.group.visible = true;
-  }
-
-  function syncIdlePieces(view) {
-    if (!view || !root) return;
-    const dets = view.detectives || {};
-    for (const c of ['blue', 'red', 'green', 'purple']) {
-      const d = dets[c];
-      const p = pieces[c];
-      if (!d || d.pos == null || p.journey) continue;
-      if (!p.group) continue;
-      if (p.sid !== d.pos) placePieceAtStation(p, d.pos);
-      else p.group.visible = true;
-    }
-    const live = view.mrX?.pos;
-    const p = pieces.x;
-    if (!p.group || p.journey) return;
-    if (live != null) {
-      if (p.sid !== live) placePieceAtStation(p, live);
-      else p.group.visible = true;
-    } else {
-      p.group.visible = false;
-    }
+    const p0 = pts[i];
+    const p1 = pts[Math.min(i + 1, pts.length - 1)];
+    return {
+      x: p0.x + (p1.x - p0.x) * f,
+      y: p0.y + (p1.y - p0.y) * f,
+      angle: Math.atan2(p1.y - p0.y, p1.x - p0.x),
+    };
   }
 
   function playMove(m) {
-    if (!m || !THREE) return;
+    if (!m) return;
     const key = m.actor === 'x' ? 'x' : m.actor;
     const p = pieces[key];
     if (!p) return;
@@ -831,116 +797,69 @@ export function createMapView(host, map) {
     const toS = stationsById.get(m.to);
     if (!fromS || !toS) return;
     const ticket = m.ticket || 'taxi';
-    const path = pathForMove(m.from, m.to, ticket);
-    const start = to3(fromS.x, fromS.y);
-    const curb = 0.45;
-
-    // cleanup old vehicle
-    if (p.vehicle) {
-      root.remove(p.vehicle);
-      p.vehicle = null;
-    }
-    const kind = ticket === 'black' ? 'black' : ticket;
-    const vcol = key === 'x' && kind === 'taxi' ? 0xd4af37 : key !== 'x' && kind === 'taxi' ? p.color : undefined;
-    p.vehicle = makeVehicle(THREE, kind, vcol);
-    root.add(p.vehicle);
-
+    const curb = 16;
     p.sid = m.from;
-    p.x = start.x + curb;
-    p.z = start.z + curb;
-    p.group.visible = true;
-    p.group.position.set(p.x, 0, p.z);
-    p.walking = false;
-    p.walkPhase = 0;
+    p.x = fromS.x + curb;
+    p.y = fromS.y + curb;
     p.journey = {
       ticket,
-      path,
+      path: pathForMove(m.from, m.to, ticket),
       from: m.from,
       to: m.to,
       phase: 'wait_vehicle',
       t0: performance.now(),
-      dWait: 1100,
-      dBoard: 1800,
-      dRide: ticket === 'metro' ? 3800 : ticket === 'bus' ? 4800 : 5200,
-      dAlight: 1800,
-      dLeave: 1100,
-      dDoor: 450,
+      dWait: 1000,
+      dBoard: 1600,
+      dRide: ticket === 'metro' ? 3600 : ticket === 'bus' ? 4400 : 5000,
+      dAlight: 1600,
+      dLeave: 1000,
+      dDoor: 400,
       boarded: false,
-      lastFoot: 0,
       doorOpen: 0,
-      vx: start.x - 2.2,
-      vz: start.z,
+      lastFoot: 0,
+      vx: fromS.x - 50,
+      vy: fromS.y,
       vAngle: 0,
     };
-    p.vehicle.position.set(p.journey.vx, 0, p.journey.vz);
-    setDoorOpen(p.vehicle, 0);
-    setCaption(captionFor(ticket, key));
+    setCaption(ticketCaption(ticket, key));
     if (!audio.isMuted()) audio.engineStart(ticket === 'black' ? 'taxi' : ticket);
   }
 
-  function captionFor(ticket, key) {
+  function ticketCaption(ticket, key) {
     const who = key === 'x' ? 'السيد X' : 'المحقق';
     const v =
       ticket === 'taxi' ? 'تاكسي' : ticket === 'bus' ? 'أتوبيس' : ticket === 'metro' ? 'مترو' : 'مركبة';
     return `${who} يستقل ال${v}…`;
   }
 
-  function updateJourney(key, p, now) {
+  function updateJourney(p, now) {
     const j = p.journey;
     if (!j) return;
     const elapsed = now - j.t0;
-    const curb = 0.45;
+    const curb = 16;
     const fromS = stationsById.get(j.from);
     const toS = stationsById.get(j.to);
-    const start = to3(fromS.x, fromS.y);
-    const end = to3(toS.x, toS.y);
-
-    const setHum = (x, z, ang) => {
-      p.x = x;
-      p.z = z;
-      p.group.position.set(x, 0, z);
-      if (ang != null) p.group.rotation.y = ang;
-      // walk cycle
-      const legL = p.group.getObjectByName('legL');
-      const legR = p.group.getObjectByName('legR');
-      const armL = p.group.getObjectByName('armL');
-      const armR = p.group.getObjectByName('armR');
-      if (p.walking) {
-        p.walkPhase += 0.28;
-        const s = Math.sin(p.walkPhase) * 0.45;
-        if (legL) legL.rotation.x = s;
-        if (legR) legR.rotation.x = -s;
-        if (armL) armL.rotation.x = -s * 0.7;
-        if (armR) armR.rotation.x = s * 0.7;
-      } else {
-        if (legL) legL.rotation.x = 0;
-        if (legR) legR.rotation.x = 0;
-        if (armL) armL.rotation.x = 0;
-        if (armR) armR.rotation.x = 0;
-      }
-    };
+    const kind = j.ticket === 'black' ? 'black' : j.ticket;
 
     if (j.phase === 'wait_vehicle') {
       const u = easeOut(clamp(elapsed / j.dWait, 0, 1));
-      j.vx = start.x - 2.5 + 2.5 * u;
-      j.vz = start.z;
-      p.vehicle.position.set(j.vx, 0, j.vz);
-      p.vehicle.rotation.y = 0;
-      setDoorOpen(p.vehicle, 0);
+      j.vx = fromS.x - 55 + 55 * u;
+      j.vy = fromS.y;
+      j.vAngle = 0;
+      j.doorOpen = 0;
+      p.x = fromS.x + curb;
+      p.y = fromS.y + curb;
       p.walking = false;
-      setHum(start.x + curb, start.z + curb, 0);
       if (elapsed >= j.dWait) {
         j.phase = 'door_open';
         j.t0 = now;
         if (!audio.isMuted()) audio.doorOpen();
-        setCaption(j.ticket === 'metro' ? 'أبواب المترو تُفتح…' : 'الباب يُفتح…');
+        setCaption('الباب يُفتح…');
       }
       return;
     }
     if (j.phase === 'door_open') {
-      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
-      j.doorOpen = u;
-      setDoorOpen(p.vehicle, u);
+      j.doorOpen = easeOut(clamp(elapsed / j.dDoor, 0, 1));
       if (elapsed >= j.dDoor) {
         j.phase = 'board';
         j.t0 = now;
@@ -950,24 +869,25 @@ export function createMapView(host, map) {
     }
     if (j.phase === 'board') {
       const u = easeInOut(clamp(elapsed / j.dBoard, 0, 1));
-      const x0 = start.x + curb;
-      const z0 = start.z + curb;
-      const x1 = j.vx + 0.35;
-      const z1 = j.vz;
+      const x0 = fromS.x + curb;
+      const y0 = fromS.y + curb;
+      const x1 = j.vx + 10;
+      const y1 = j.vy;
+      p.x = x0 + (x1 - x0) * u;
+      p.y = y0 + (y1 - y0) * u;
+      p.angle = Math.atan2(y1 - y0, x1 - x0);
       p.walking = u < 0.9;
-      setHum(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, Math.atan2(x1 - x0, z1 - z0));
-      setDoorOpen(p.vehicle, 1);
-      if (p.walking && now - j.lastFoot > 220) {
+      p.walkPhase = (p.walkPhase || 0) + 0.32;
+      j.doorOpen = 1;
+      j.boarded = u > 0.9;
+      if (p.walking && now - j.lastFoot > 200) {
         if (!audio.isMuted()) audio.footstep();
         j.lastFoot = now;
       }
-      j.boarded = u > 0.9;
-      p.group.visible = !j.boarded;
       if (elapsed >= j.dBoard) {
         j.phase = 'door_close';
         j.t0 = now;
         j.boarded = true;
-        p.group.visible = false;
         p.walking = false;
         if (!audio.isMuted()) audio.doorClose();
         setCaption('الباب يُغلق…');
@@ -975,23 +895,17 @@ export function createMapView(host, map) {
       return;
     }
     if (j.phase === 'door_close') {
-      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
-      setDoorOpen(p.vehicle, 1 - u);
+      j.doorOpen = 1 - easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.boarded = true;
       if (elapsed >= j.dDoor) {
         j.phase = 'ride';
         j.t0 = now;
-        setDoorOpen(p.vehicle, 0);
+        j.doorOpen = 0;
         if (!audio.isMuted()) {
-          audio.startEngineLoop(j.ticket === 'black' ? 'taxi' : j.ticket);
-          if (j.ticket === 'taxi') audio.horn();
+          audio.startEngineLoop(kind === 'black' ? 'taxi' : kind);
+          if (kind === 'taxi') audio.horn();
         }
-        setCaption(
-          j.ticket === 'metro'
-            ? 'المترو ينطلق…'
-            : j.ticket === 'bus'
-              ? 'الأتوبيس يتحرك…'
-              : 'التاكسي ينطلق…',
-        );
+        setCaption(kind === 'metro' ? 'المترو ينطلق…' : kind === 'bus' ? 'الأتوبيس يتحرك…' : 'التاكسي ينطلق…');
       }
       return;
     }
@@ -999,45 +913,45 @@ export function createMapView(host, map) {
       const u = easeInOut(clamp(elapsed / j.dRide, 0, 1));
       const pt = pointOnPath(j.path, u);
       j.vx = pt.x;
-      j.vz = pt.z;
-      j.vAngle = pt.angle;
-      p.vehicle.position.set(pt.x, 0, pt.z);
-      p.vehicle.rotation.y = pt.angle;
+      j.vy = pt.y;
+      j.vAngle = pt.angle + Math.PI / 2;
       p.x = pt.x;
-      p.z = pt.z;
-      p.group.visible = false;
+      p.y = pt.y;
+      j.boarded = true;
+      p.walking = false;
       if (elapsed >= j.dRide) {
         audio.stopEngineLoop();
         j.phase = 'door_open2';
         j.t0 = now;
         if (!audio.isMuted()) audio.doorOpen();
-        setCaption('وصل — الأبواب تُفتح…');
+        setCaption('وصل — الباب يُفتح…');
       }
       return;
     }
     if (j.phase === 'door_open2') {
-      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
-      setDoorOpen(p.vehicle, u);
+      j.doorOpen = easeOut(clamp(elapsed / j.dDoor, 0, 1));
+      j.boarded = true;
       if (elapsed >= j.dDoor) {
         j.phase = 'alight';
         j.t0 = now;
-        p.group.visible = true;
-        setCaption('ينزل من المركبة…');
+        setCaption('ينزل…');
       }
       return;
     }
     if (j.phase === 'alight') {
       const u = easeInOut(clamp(elapsed / j.dAlight, 0, 1));
-      const x0 = j.vx + 0.35;
-      const z0 = j.vz;
-      const x1 = end.x + curb;
-      const z1 = end.z + curb;
-      j.boarded = u < 0.1;
-      p.group.visible = true;
+      const x0 = j.vx + 10;
+      const y0 = j.vy;
+      const x1 = toS.x + curb;
+      const y1 = toS.y + curb;
+      j.boarded = u < 0.12;
+      j.doorOpen = 1;
+      p.x = x0 + (x1 - x0) * u;
+      p.y = y0 + (y1 - y0) * u;
+      p.angle = Math.atan2(y1 - y0, x1 - x0);
       p.walking = u > 0.1 && u < 0.95;
-      setHum(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, Math.atan2(x1 - x0, z1 - z0));
-      setDoorOpen(p.vehicle, 1);
-      if (p.walking && now - j.lastFoot > 220) {
+      p.walkPhase = (p.walkPhase || 0) + 0.32;
+      if (p.walking && now - j.lastFoot > 200) {
         if (!audio.isMuted()) audio.footstep();
         j.lastFoot = now;
       }
@@ -1047,31 +961,30 @@ export function createMapView(host, map) {
         j.boarded = false;
         p.walking = false;
         p.sid = j.to;
-        setHum(x1, z1, 0);
+        p.x = x1;
+        p.y = y1;
         if (!audio.isMuted()) audio.doorClose();
         setCaption('الباب يُغلق…');
       }
       return;
     }
     if (j.phase === 'door_close2') {
-      const u = easeOut(clamp(elapsed / j.dDoor, 0, 1));
-      setDoorOpen(p.vehicle, 1 - u);
+      j.doorOpen = 1 - easeOut(clamp(elapsed / j.dDoor, 0, 1));
       if (elapsed >= j.dDoor) {
         j.phase = 'leave';
         j.t0 = now;
-        setDoorOpen(p.vehicle, 0);
+        j.doorOpen = 0;
         setCaption('نزل في المحطة');
       }
       return;
     }
     if (j.phase === 'leave') {
       const u = easeOut(clamp(elapsed / j.dLeave, 0, 1));
-      p.vehicle.position.set(end.x + 0.5 + 3 * u, 0, end.z - 0.3 + 1.2 * u);
-      p.vehicle.rotation.y = 0.4;
-      p.vehicle.visible = u < 0.92;
+      j.vx = toS.x + 10 + 70 * u;
+      j.vy = toS.y - 8 + 25 * u;
+      j.vAngle = 0.4;
+      j.visible = u < 0.92;
       if (elapsed >= j.dLeave) {
-        root.remove(p.vehicle);
-        p.vehicle = null;
         p.journey = null;
         p.sid = j.to;
         p.walking = false;
@@ -1081,363 +994,568 @@ export function createMapView(host, map) {
     }
   }
 
-  function updateHighlights() {
-    if (!THREE) return;
-    for (const [id, m] of stationMeshes) {
-      const hl = highlights.has(id);
-      if (m.ring?.material) {
-        m.ring.material.color.setHex(hl ? 0xffe566 : 0xd4af37);
-        if (m.ring.material.emissive) {
-          m.ring.material.emissive.setHex(hl ? 0x664400 : 0x000000);
-        }
-        if ('emissiveIntensity' in m.ring.material) {
-          m.ring.material.emissiveIntensity = hl ? 0.45 : 0;
+  function syncPieces(view) {
+    if (!view) return;
+    for (const c of ['blue', 'red', 'green', 'purple']) {
+      const d = view.detectives?.[c];
+      const p = pieces[c];
+      if (!d || d.pos == null || p.journey) continue;
+      if (p.sid !== d.pos) {
+        const s = stationsById.get(d.pos);
+        if (!s) continue;
+        p.sid = d.pos;
+        p.x = s.x + 14;
+        p.y = s.y + 14;
+      }
+    }
+    const live = view.mrX?.pos;
+    const p = pieces.x;
+    if (p.journey) return;
+    if (live != null) {
+      if (p.sid !== live) {
+        const s = stationsById.get(live);
+        if (s) {
+          p.sid = live;
+          p.x = s.x + 14;
+          p.y = s.y + 14;
         }
       }
-      if (m.spr) m.spr.scale.setScalar(hl ? 1.15 : 0.9);
+    }
+  }
+
+  function drawWorld() {
+    // grass base (car-game)
+    ctx.fillStyle = GRASS;
+    ctx.fillRect(minX, minY, worldW, worldH);
+    // grass blades noise
+    ctx.fillStyle = GRASS2;
+    for (let i = 0; i < 400; i++) {
+      const gx = minX + seeded(i, 1) * worldW;
+      const gy = minY + seeded(i, 2) * worldH;
+      ctx.fillRect(gx, gy, 2, 5);
+    }
+
+    // Nile (car-game water style)
+    const nx = nileX;
+    ctx.fillStyle = '#075985';
+    ctx.fillRect(nx - 52, minY, 104, worldH);
+    const ng = ctx.createLinearGradient(nx - 48, 0, nx + 48, 0);
+    ng.addColorStop(0, '#075985');
+    ng.addColorStop(0.5, '#38bdf8');
+    ng.addColorStop(1, '#075985');
+    ctx.fillStyle = ng;
+    ctx.fillRect(nx - 44, minY, 88, worldH);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(nx - 20, minY, 8, worldH);
+
+    // Parks with sidewalk edge
+    for (const p of map.parks || []) {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (p.r || 50) + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = GRASS2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r || 50, 0, Math.PI * 2);
+      ctx.fill();
+      const pg = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, (p.r || 50) * 0.4);
+      pg.addColorStop(0, '#38bdf8');
+      pg.addColorStop(0.5, '#0284c7');
+      pg.addColorStop(1, '#075985');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (p.r || 50) * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Roads with sidewalks (car-game look)
+    for (const e of edges) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (e.mode === 'taxi' || e.mode === 'bus') {
+        // sidewalk under
+        ctx.strokeStyle = SIDEWALK;
+        ctx.lineWidth = e.mode === 'bus' ? 36 : 40;
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        // asphalt
+        ctx.strokeStyle = ROAD;
+        ctx.lineWidth = e.mode === 'bus' ? 22 : 26;
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        // curb dark edge
+        ctx.strokeStyle = '#253335';
+        ctx.lineWidth = e.mode === 'bus' ? 24 : 28;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        // lane dashes
+        ctx.strokeStyle = LINE;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([14, 12]);
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (e.mode === 'bus') {
+          ctx.strokeStyle = 'rgba(34,197,94,0.55)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 10]);
+          ctx.beginPath();
+          ctx.moveTo(e.ax, e.ay);
+          ctx.lineTo(e.bx, e.by);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      } else if (e.mode === 'metro') {
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 12;
+        ctx.setLineDash([16, 10]);
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255,180,180,0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+      } else if (e.mode === 'river') {
+        ctx.strokeStyle = 'rgba(56,189,248,0.65)';
+        ctx.lineWidth = 12;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(e.ax, e.ay);
+        ctx.lineTo(e.bx, e.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // Buildings (car-game dark blocks + sidewalk strip)
+    for (const b of buildings) {
+      // sidewalk apron
+      ctx.fillStyle = SIDEWALK;
+      ctx.fillRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+      // building
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      // roof edge highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(b.x, b.y, b.w, 3);
+      if (b.lit) {
+        ctx.fillStyle = 'rgba(255,220,100,0.55)';
+        ctx.fillRect(b.x + 4, b.y + 6, 5, 5);
+        ctx.fillRect(b.x + b.w - 10, b.y + 12, 4, 4);
+        ctx.fillRect(b.x + 8, b.y + b.h - 10, 4, 4);
+      }
+    }
+
+    // Trees (car-game style)
+    for (const t of trees) {
+      if (t.x < minX || t.y < minY || t.x > maxX || t.y > maxY) continue;
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(t.x - 3, t.y - 3, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stations
+    for (const s of map.stations) {
+      const hl = highlights.has(s.id);
+      const r = hl ? 16 : 12;
+      // sidewalk pad
+      ctx.fillStyle = SIDEWALK;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r + 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ROAD;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = hl ? 'rgba(250,220,80,0.85)' : '#1e2535';
+      ctx.fill();
+      ctx.lineWidth = hl ? 3 : 2;
+      ctx.strokeStyle = hl ? '#ffe566' : '#f5c518';
+      ctx.stroke();
+      if (hl) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r + 7 + Math.sin(performance.now() / 160) * 2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,220,80,0.55)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 ${hl ? 12 : 11}px Cairo,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(s.id), s.x, s.y);
+      if (zoom > 0.55) {
+        const label = s.nameAr || '';
+        ctx.font = '700 11px Cairo,sans-serif';
+        const tw = ctx.measureText(label).width;
+        const ly = s.y + r + 14;
+        ctx.fillStyle = 'rgba(13,17,23,0.8)';
+        roundRectPath(ctx, s.x - tw / 2 - 6, ly - 8, tw + 12, 16, 6);
+        ctx.fill();
+        ctx.fillStyle = '#f5c518';
+        ctx.fillText(label, s.x, ly);
+      }
     }
   }
 
   function drawMinimap() {
-    const w = mini.width;
-    const h = mini.height;
-    mctx.clearRect(0, 0, w, h);
-    mctx.fillStyle = 'rgba(10,16,28,0.95)';
-    mctx.fillRect(0, 0, w, h);
-    // simple ground
-    mctx.fillStyle = '#1a2332';
-    mctx.fillRect(4, 4, w - 8, h - 8);
+    const mw = Math.min(150, cssW * 0.28);
+    const mh = mw * (worldH / worldW);
+    const mx = 10;
+    const my = cssH - mh - 12;
+    ctx.save();
+    ctx.fillStyle = 'rgba(13,17,23,0.92)';
+    ctx.strokeStyle = 'rgba(245,197,24,0.45)';
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, mx - 2, my - 2, mw + 4, mh + 4, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = GRASS;
+    ctx.fillRect(mx, my, mw, mh);
     // nile
-    mctx.fillStyle = 'rgba(40,120,170,0.5)';
-    mctx.fillRect(w * 0.42, 4, w * 0.08, h - 8);
-    // edges
-    mctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    mctx.lineWidth = 1;
-    for (const e of map.edges || []) {
+    ctx.fillStyle = 'rgba(2,132,199,0.55)';
+    const nsx = ((nileX - minX) / worldW) * mw;
+    ctx.fillRect(mx + nsx - 4, my, 8, mh);
+    const sx = mw / worldW;
+    const sy = mh / worldH;
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    for (const e of edges) {
       if (e.mode === 'river') continue;
-      const a = stationsById.get(e.a);
-      const b = stationsById.get(e.b);
-      if (!a || !b) continue;
-      mctx.beginPath();
-      mctx.moveTo((a.x / BW) * w, (a.y / BH) * h);
-      mctx.lineTo((b.x / BW) * w, (b.y / BH) * h);
-      mctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(mx + (e.ax - minX) * sx, my + (e.ay - minY) * sy);
+      ctx.lineTo(mx + (e.bx - minX) * sx, my + (e.by - minY) * sy);
+      ctx.stroke();
     }
-    // pieces
     for (const c of ['blue', 'red', 'green', 'purple']) {
       const p = pieces[c];
-      if (!p.group?.visible && !p.journey) continue;
-      const s = p.sid != null ? stationsById.get(p.sid) : null;
-      let mx, my;
-      if (p.journey) {
-        mx = ((p.x / S + BW / 2) / BW) * w;
-        my = ((p.z / S + BH / 2) / BH) * h;
-      } else if (s) {
-        mx = (s.x / BW) * w;
-        my = (s.y / BH) * h;
-      } else continue;
-      mctx.fillStyle = DET_HEX[c];
-      mctx.beginPath();
-      mctx.arc(mx, my, 3.5, 0, Math.PI * 2);
-      mctx.fill();
+      if (p.sid == null && !p.journey) continue;
+      ctx.fillStyle = DET_HEX[c];
+      ctx.beginPath();
+      ctx.arc(mx + (p.x - minX) * sx, my + (p.y - minY) * sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
     }
-    if (pieces.x.group?.visible || pieces.x.journey) {
-      const p = pieces.x;
-      let mx, my;
-      if (p.journey) {
-        mx = ((p.x / S + BW / 2) / BW) * w;
-        my = ((p.z / S + BH / 2) / BH) * h;
-      } else if (p.sid != null) {
-        const s = stationsById.get(p.sid);
-        mx = (s.x / BW) * w;
-        my = (s.y / BH) * h;
-      }
-      if (mx != null) {
-        mctx.fillStyle = '#d4af37';
-        mctx.beginPath();
-        mctx.arc(mx, my, 4, 0, Math.PI * 2);
-        mctx.fill();
-      }
+    if (pieces.x.sid != null || pieces.x.journey) {
+      ctx.fillStyle = '#f5c518';
+      ctx.beginPath();
+      ctx.arc(mx + (pieces.x.x - minX) * sx, my + (pieces.x.y - minY) * sy, 3.8, 0, Math.PI * 2);
+      ctx.fill();
     } else if (lastView?.mrX?.lastKnownPos != null) {
       const s = stationsById.get(lastView.mrX.lastKnownPos);
       if (s) {
-        mctx.strokeStyle = '#d4af37';
-        mctx.beginPath();
-        mctx.arc((s.x / BW) * w, (s.y / BH) * h, 4, 0, Math.PI * 2);
-        mctx.stroke();
+        ctx.strokeStyle = '#f5c518';
+        ctx.beginPath();
+        ctx.arc(mx + (s.x - minX) * sx, my + (s.y - minY) * sy, 3.8, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
-    // camera footprint approx
-    mctx.strokeStyle = 'rgba(240,213,106,0.85)';
-    mctx.lineWidth = 1.5;
-    const cx = ((camTarget.x / S + BW / 2) / BW) * w;
-    const cy = ((camTarget.z / S + BH / 2) / BH) * h;
-    const rw = clamp(28 * (40 / camDist), 12, 40);
-    mctx.strokeRect(cx - rw / 2, cy - rw / 2, rw, rw);
-    mctx.fillStyle = 'rgba(232,212,139,0.85)';
-    mctx.font = 'bold 10px Cairo,sans-serif';
-    mctx.fillText('3D', 8, 14);
-  }
-
-  function panMinimap(clientX, clientY) {
-    const r = mini.getBoundingClientRect();
-    const u = clamp((clientX - r.left) / r.width, 0, 1);
-    const v = clamp((clientY - r.top) / r.height, 0, 1);
-    camTarget.x = (u * BW - BW / 2) * S;
-    camTarget.z = (v * BH - BH / 2) * S;
-    updateCamera();
+    ctx.strokeStyle = 'rgba(245,197,24,0.9)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(
+      mx + (camX - minX) * sx,
+      my + (camY - minY) * sy,
+      (cssW / zoom) * sx,
+      (cssH / zoom) * sy,
+    );
+    ctx.fillStyle = 'rgba(245,197,24,0.85)';
+    ctx.font = '700 10px Cairo,sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('خريطة', mx + 4, my - 5);
+    ctx.restore();
+    return { x: mx, y: my, w: mw, h: mh };
   }
 
   function loop(now) {
     if (!running) return;
-    for (const k of Object.keys(pieces)) {
-      if (pieces[k].journey) updateJourney(k, pieces[k], now);
+    for (const t of traffic) {
+      t.t += t.speed * 16;
+      if (t.t > 1) t.t = 0;
     }
-    updateHighlights();
-    // gentle idle bob for humans
     for (const k of Object.keys(pieces)) {
+      if (pieces[k].journey) updateJourney(pieces[k], now);
+    }
+
+    ctx.clearRect(0, 0, cssW, cssH);
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+    drawWorld();
+
+    // ambient traffic
+    for (const t of traffic) {
+      const e = t.e;
+      const x = e.ax + (e.bx - e.ax) * t.t;
+      const y = e.ay + (e.by - e.ay) * t.t;
+      const ang = Math.atan2(e.by - e.ay, e.bx - e.ax) + Math.PI / 2;
+      drawVehicle(ctx, x, y, ang, t.kind === 'bus' ? 'bus' : 'taxi', t.color, 0, false);
+    }
+
+    // pieces
+    for (const k of ['blue', 'red', 'green', 'purple', 'x']) {
       const p = pieces[k];
-      if (p.group?.visible && !p.journey) {
-        p.group.position.y = Math.sin(now / 500 + p.x) * 0.02;
+      const isX = k === 'x';
+      if (isX && !p.journey && lastView?.mrX?.pos == null) {
+        const lk = lastView?.mrX?.lastKnownPos;
+        if (lk != null) {
+          const s = stationsById.get(lk);
+          if (s) {
+            ctx.globalAlpha = 0.45;
+            drawPerson(ctx, s.x + 14, s.y + 14, '#d4af37', true, false, 0, 0);
+            ctx.globalAlpha = 1;
+          }
+        }
+        continue;
+      }
+      const j = p.journey;
+      if (j) {
+        const kind = j.ticket === 'black' ? 'black' : j.ticket;
+        const vcol =
+          kind === 'taxi'
+            ? isX
+              ? '#d4af37'
+              : p.color
+            : kind === 'bus'
+              ? '#1f9d66'
+              : kind === 'metro'
+                ? '#dc3d3d'
+                : '#0a0a0f';
+        if (j.visible !== false) {
+          drawVehicle(ctx, j.vx, j.vy, j.vAngle || 0, kind, vcol, j.doorOpen || 0, j.boarded);
+        }
+        if (!j.boarded) {
+          drawPerson(ctx, p.x, p.y, p.color, isX, p.walking, p.walkPhase || 0, p.angle || 0);
+        }
+      } else if (p.sid != null) {
+        drawPerson(ctx, p.x, p.y, p.color, isX, false, 0, 0);
       }
     }
-    renderer.render(scene, camera);
+    ctx.restore();
+
     drawMinimap();
     raf = requestAnimationFrame(loop);
   }
 
-  function pickStation(clientX, clientY) {
-    const rect = renderer.domElement.getBoundingClientRect();
-    const lx = clientX - rect.left;
-    const ly = clientY - rect.top;
-    pointerNdc.x = (lx / rect.width) * 2 - 1;
-    pointerNdc.y = -(ly / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObjects(root.children, true);
-    for (const h of hits) {
-      let o = h.object;
-      while (o) {
-        if (o.userData?.stationId != null) return o.userData.stationId;
-        o = o.parent;
-      }
-    }
-    // Screen-space nearest station (reliable for fat-finger taps)
-    let best = null;
-    let bd = 48; // px
-    for (const s of map.stations) {
-      const sp = stationScreenPos(s.id);
-      if (!sp || sp.x < -20 || sp.y < -20 || sp.x > rect.width + 20 || sp.y > rect.height + 20)
-        continue;
-      const d = Math.hypot(sp.x - lx, sp.y - ly);
-      if (d < bd) {
-        bd = d;
-        best = s.id;
-      }
-    }
-    if (best != null) return best;
-    // Ground plane nearest
-    const hit = new THREE.Vector3();
-    if (raycaster.ray.intersectPlane(groundPlane, hit)) {
-      let bd2 = 1.6;
-      for (const s of map.stations) {
-        const p = to3(s.x, s.y);
-        const d = Math.hypot(p.x - hit.x, p.z - hit.z);
-        if (d < bd2) {
-          bd2 = d;
-          best = s.id;
-        }
-      }
-    }
-    return best;
+  // Input
+  let panLast = null;
+  let dragStart = null;
+  let dragMoved = false;
+  let minimapDrag = false;
+  const pointers = new Map();
+  let pinch0 = 0;
+  let pinchZ0 = 1;
+
+  function minimapRect() {
+    const mw = Math.min(150, cssW * 0.28);
+    const mh = mw * (worldH / worldW);
+    return { x: 10, y: cssH - mh - 12, w: mw, h: mh };
   }
 
-  function stationScreenPos(id) {
-    const s = stationsById.get(id);
-    if (!s || !camera || !renderer) return null;
-    const p = to3(s.x, s.y);
-    const v = new THREE.Vector3(p.x, 0.5, p.z);
-    v.project(camera);
-    const rect = renderer.domElement.getBoundingClientRect();
-    return {
-      x: ((v.x + 1) / 2) * rect.width,
-      y: ((-v.y + 1) / 2) * rect.height,
-    };
+  function panMinimap(cx, cy) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = cx - rect.left;
+    const sy = cy - rect.top;
+    const mm = minimapRect();
+    const u = clamp((sx - mm.x) / mm.w, 0, 1);
+    const v = clamp((sy - mm.y) / mm.h, 0, 1);
+    const wx = minX + u * worldW;
+    const wy = minY + v * worldH;
+    camX = wx - cssW / (2 * zoom);
+    camY = wy - cssH / (2 * zoom);
+    clampCam();
   }
 
-  // Input on 3D canvas
-  function bindInput(el) {
-    let downPos = null;
-    let didDrag = false;
-    el.addEventListener('pointerdown', (e) => {
-      if (minimapDrag) return;
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch (_) {
-        /* ignore */
-      }
-      dragging = true;
-      didDrag = false;
-      dragMode = e.button === 2 || e.shiftKey ? 'orbit' : 'pan';
-      lastPtr = { x: e.clientX, y: e.clientY };
-      downPos = { x: e.clientX, y: e.clientY, t: Date.now() };
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!dragging || !lastPtr) return;
-      const dx = e.clientX - lastPtr.x;
-      const dy = e.clientY - lastPtr.y;
-      if (Math.hypot(dx, dy) > 4) didDrag = true;
-      lastPtr = { x: e.clientX, y: e.clientY };
-      if (dragMode === 'orbit') {
-        camYaw -= dx * 0.008;
-        camPitch = clamp(camPitch + dy * 0.006, 0.25, 1.35);
+  function hitMini(cx, cy) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = cx - rect.left;
+    const sy = cy - rect.top;
+    const mm = minimapRect();
+    return sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    dragMoved = false;
+    dragStart = { x: e.clientX, y: e.clientY };
+    minimapDrag = hitMini(e.clientX, e.clientY);
+    if (minimapDrag) {
+      panMinimap(e.clientX, e.clientY);
+      return;
+    }
+    panLast = { x: e.clientX, y: e.clientY };
+    canvas.style.cursor = 'grabbing';
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (minimapDrag) {
+      dragMoved = true;
+      panMinimap(e.clientX, e.clientY);
+      return;
+    }
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dragStart) {
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      if (dx * dx + dy * dy > 100) dragMoved = true;
+    }
+    if (pointers.size === 1 && panLast) {
+      const p = pointers.get(e.pointerId);
+      camX -= (p.x - panLast.x) / zoom;
+      camY -= (p.y - panLast.y) / zoom;
+      panLast = { x: p.x, y: p.y };
+      clampCam();
+    } else if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (!pinch0) {
+        pinch0 = d;
+        pinchZ0 = zoom;
       } else {
-        const sens = camDist * 0.0022;
-        const cos = Math.cos(camYaw);
-        const sin = Math.sin(camYaw);
-        camTarget.x -= (dx * cos + dy * sin) * sens;
-        camTarget.z -= (-dx * sin + dy * cos) * sens;
+        const rect = canvas.getBoundingClientRect();
+        const mid = { x: (pts[0].x + pts[1].x) / 2 - rect.left, y: (pts[0].y + pts[1].y) / 2 - rect.top };
+        const before = screenToWorld(mid.x, mid.y);
+        zoom = clamp(pinchZ0 * (d / pinch0), 0.35, 3.5);
+        camX = before.x - mid.x / zoom;
+        camY = before.y - mid.y / zoom;
+        clampCam();
       }
-      updateCamera();
-    });
-    el.addEventListener('pointerup', (e) => {
-      if (downPos && !didDrag && Date.now() - downPos.t < 600) {
-        const id = pickStation(e.clientX, e.clientY);
-        if (id != null && typeof onStationClick === 'function') onStationClick(id);
-      }
-      downPos = null;
-      dragging = false;
-      lastPtr = null;
-      didDrag = false;
-    });
-    el.addEventListener('pointercancel', () => {
-      downPos = null;
-      dragging = false;
-      lastPtr = null;
-    });
-    el.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        camDist = clamp(camDist * (e.deltaY > 0 ? 1.08 : 0.92), 12, 90);
-        updateCamera();
-      },
-      { passive: false },
-    );
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
+    }
+  });
 
-  mini.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    minimapDrag = true;
-    mini.setPointerCapture(e.pointerId);
-    panMinimap(e.clientX, e.clientY);
-  });
-  mini.addEventListener('pointermove', (e) => {
-    if (!minimapDrag) return;
-    panMinimap(e.clientX, e.clientY);
-  });
-  mini.addEventListener('pointerup', (e) => {
-    if (minimapDrag) panMinimap(e.clientX, e.clientY);
-    minimapDrag = false;
-  });
-  mini.addEventListener('pointercancel', () => {
-    minimapDrag = false;
-  });
+  function endPtr(e) {
+    if (minimapDrag) {
+      panMinimap(e.clientX, e.clientY);
+      minimapDrag = false;
+      pointers.delete(e.pointerId);
+      panLast = null;
+      dragStart = null;
+      canvas.style.cursor = 'grab';
+      return;
+    }
+    if (pointers.size === 1 && !dragMoved && dragStart) {
+      const rect = canvas.getBoundingClientRect();
+      const id = stationAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (id != null && typeof onStationClick === 'function') onStationClick(id);
+    }
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) {
+      panLast = null;
+      dragStart = null;
+      pinch0 = 0;
+      canvas.style.cursor = 'grab';
+    }
+  }
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = screenToWorld(sx, sy);
+      zoom = clamp(zoom * (e.deltaY > 0 ? 0.9 : 1.1), 0.35, 3.5);
+      camX = before.x - sx / zoom;
+      camY = before.y - sy / zoom;
+      clampCam();
+    },
+    { passive: false },
+  );
 
   function onResize() {
-    if (!renderer) return;
-    fitToHost();
+    const cx = camX + cssW / (2 * zoom);
+    const cy = camY + cssH / (2 * zoom);
+    const z = zoom;
+    resize();
+    zoom = z;
+    camX = cx - cssW / (2 * zoom);
+    camY = cy - cssH / (2 * zoom);
+    clampCam();
   }
   window.addEventListener('resize', onResize);
 
-  // Boot async
-  const ready = loadThree().then((T) => {
-    THREE = T;
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1528);
-    scene.fog = new THREE.Fog(0x0b1528, 40, 120);
+  fitToHost();
+  raf = requestAnimationFrame(loop);
 
-    camera = new THREE.PerspectiveCamera(50, 1, 0.1, 300);
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    wrap.appendChild(renderer.domElement);
-    renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;cursor:grab;';
-
-    const amb = new THREE.AmbientLight(0xb0c4de, 0.45);
-    scene.add(amb);
-    const sun = new THREE.DirectionalLight(0xfff0d0, 1.05);
-    sun.position.set(30, 50, 20);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 150;
-    sun.shadow.camera.left = -60;
-    sun.shadow.camera.right = 60;
-    sun.shadow.camera.top = 60;
-    sun.shadow.camera.bottom = -60;
-    scene.add(sun);
-    const hemi = new THREE.HemisphereLight(0x6080a0, 0x1a2030, 0.35);
-    scene.add(hemi);
-
-    raycaster = new THREE.Raycaster();
-    pointerNdc = new THREE.Vector2();
-
-    buildCity(THREE);
-    bindInput(renderer.domElement);
-    fitToHost();
-    if (lastView) syncIdlePieces(lastView);
-    raf = requestAnimationFrame(loop);
-    return true;
-  });
-
-  function render(opts = {}) {
-    lastView = opts.view || lastView;
-    highlights = new Set(opts.highlights || []);
-    if (THREE) syncIdlePieces(lastView);
-  }
-
-  function destroy() {
-    running = false;
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', onResize);
-    audio.stopAmbient();
-    audio.stopEngineLoop();
-    if (renderer) {
-      renderer.dispose();
-      renderer.domElement.remove();
-    }
-    while (host.firstChild) host.removeChild(host.firstChild);
-  }
-
-  function isAnimating() {
-    return Object.values(pieces).some((p) => p.journey);
-  }
-
-  // Public API (sync shell; 3D ready async)
-  const api = {
-    render,
-    fitToHost() {
-      ready.then(() => fitToHost());
+  return {
+    render(opts = {}) {
+      lastView = opts.view || lastView;
+      highlights = new Set(opts.highlights || []);
+      syncPieces(lastView);
     },
-    focusStation(id, animate) {
-      ready.then(() => focusStation(id, animate));
+    fitToHost,
+    focusStation(id) {
+      const s = stationsById.get(id);
+      if (!s) return;
+      // pan only — no auto zoom
+      camX = s.x - cssW / (2 * zoom);
+      camY = s.y - cssH / (2 * zoom);
+      clampCam();
     },
-    destroy,
-    playMove(m) {
-      ready.then(() => playMove(m));
+    destroy() {
+      running = false;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      audio.stopAmbient();
+      audio.stopEngineLoop();
+      while (host.firstChild) host.removeChild(host.firstChild);
     },
-    stationScreenPos(id) {
-      return stationScreenPos(id);
-    },
+    playMove,
+    stationScreenPos,
     setOnStationClick(fn) {
       onStationClick = fn;
     },
-    getScale: () => camDist,
+    getScale: () => zoom,
     stationsById,
-    isAnimating,
-    ready,
+    isAnimating() {
+      return Object.values(pieces).some((p) => p.journey);
+    },
   };
-  return api;
+}
+
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy || 1;
+  let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
