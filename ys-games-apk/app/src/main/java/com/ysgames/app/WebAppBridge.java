@@ -31,11 +31,14 @@ public class WebAppBridge {
             runJs("onGamesUpdateComplete(false,'لا يوجد اتصال بالإنترنت')");
             return;
         }
+        // User tapped Update: re-seed bundle, then force-pull remote if it is not older.
+        downloader.ensureSeededFromAssets();
         downloader.download(
+                true,
                 (percent, message) -> runJs("onGamesUpdateProgress(" + percent + ",'" + escapeJs(message) + "')"),
                 (ok, message) -> {
                     runJs("onGamesUpdateComplete(" + ok + ",'" + escapeJs(message) + "')");
-                    if (ok) {
+                    if (ok || downloader.isCached()) {
                         activity.runOnUiThread(() -> ((MainActivity) activity).loadPortal());
                     }
                 }

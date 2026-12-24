@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ysgames.app",
+      "sha256_cert_fingerprints": [
+        "0F:EC:ED:02:99:CD:62:3E:DB:32:C5:79:FB:35:FA:CC:9B:DC:40:F2:99:47:26:51:92:97:BF:85:88:30:A0:58"
+      ]
+    }
+  }
+]

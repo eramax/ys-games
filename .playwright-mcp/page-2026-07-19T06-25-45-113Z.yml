@@ -1,0 +1,15 @@
+- generic [active] [ref=e1]:
+  - region "القائمة" [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e4]: ليل القاهرة
+      - generic [ref=e5]: 🕵️
+      - heading "اسكتلاند يارد · القاهرة" [level=1] [ref=e6]
+      - paragraph [ref=e7]: طارد السيد X في شوارع القاهرة ليلاً
+      - generic [ref=e8]:
+        - 'button "تدريب: أنا السيد X" [ref=e9] [cursor=pointer]'
+        - 'button "تدريب: أنا محقق" [ref=e10] [cursor=pointer]'
+        - button "لعب جماعي" [ref=e11] [cursor=pointer]
+        - generic [ref=e12]:
+          - button "كيف تلعب" [ref=e13] [cursor=pointer]
+          - button "رجوع" [ref=e14] [cursor=pointer]
+  - status

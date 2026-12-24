@@ -1,0 +1,5 @@
+[     118ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8766/scotland-yard.html:0
+[     120ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://127.0.0.1:8766/favicon.ico:0
+[   55467ms] TypeError: Cannot read properties of null (reading 'phase')
+    at projectPublicState (http://127.0.0.1:8766/scotland-yard/engine.js:549:18)
+    at http://127.0.0.1:8766/scotland-yard.html:1026:18

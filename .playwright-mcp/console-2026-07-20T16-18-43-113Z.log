@@ -1,0 +1,267 @@
+[      32ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11:0
+[      32ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://127.0.0.1:8799/favicon.ico:0
+[   65050ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11b:0
+[  124752ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11c:0
+[  144063ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11d:0
+[  173251ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11e:0
+[  177202ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177203ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177204ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177205ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177206ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  177207ms] NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found.
+    at HTMLCanvasElement.<anonymous> (http://127.0.0.1:8799/scotland-yard/ui-map.js:1273:10)
+    at eval (eval at evaluate (:303:30), <anonymous>:19:14)
+    at async <anonymous>:329:30
+[  395613ms] [WARNING] <meta name="apple-mobile-web-app-capable" content="yes"> is deprecated. Please include <meta name="mobile-web-app-capable" content="yes"> @ http://127.0.0.1:8799/scotland-yard.html?v=11e:0

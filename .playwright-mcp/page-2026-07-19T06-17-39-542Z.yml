@@ -1,0 +1,269 @@
+- generic [active] [ref=e1]:
+  - region "اللعب" [ref=e15]:
+    - generic [ref=e16]:
+      - generic [ref=e17]:
+        - generic [ref=e18]:
+          - generic [ref=e19]: الجولة 1 / 14
+          - generic [ref=e20]: الكشف بعد 2 جولة
+        - generic [ref=e21]: دور السيد X · أنت
+      - button "؟" [ref=e22] [cursor=pointer]
+      - button "قائمة" [ref=e23] [cursor=pointer]
+    - generic [ref=e24]:
+      - complementary "لوحة جانبية" [ref=e25]:
+        - generic [ref=e26]:
+          - heading "المحققون" [level=3] [ref=e27]
+          - generic [ref=e28]:
+            - generic [ref=e29]:
+              - generic [ref=e31]: الأزرق
+              - generic [ref=e32]: م39 · ت10 أ6 م3 · AI
+            - generic [ref=e33]:
+              - generic [ref=e35]: الأحمر
+              - generic [ref=e36]: م44 · ت10 أ6 م3 · AI
+            - generic [ref=e37]:
+              - generic [ref=e39]: الأخضر
+              - generic [ref=e40]: م30 · ت10 أ6 م3 · AI
+            - generic [ref=e41]:
+              - generic [ref=e43]: البنفسجي
+              - generic [ref=e44]: م3 · ت10 أ6 م3 · AI
+        - heading "سجل السيد X" [level=3] [ref=e46]
+      - img "خريطة القاهرة" [ref=e49]:
+        - generic [ref=e52]:
+          - generic [ref=e237]:
+            - generic [ref=e238] [cursor=pointer]:
+              - generic: "1"
+              - generic: شبرا الخيمة
+            - generic [ref=e241] [cursor=pointer]:
+              - generic: "2"
+              - generic: روض الفرج
+            - generic [ref=e244] [cursor=pointer]:
+              - generic: "3"
+              - generic: شبرا
+            - generic [ref=e247] [cursor=pointer]:
+              - generic: "4"
+              - generic: الساحل
+            - generic [ref=e250] [cursor=pointer]:
+              - generic: "5"
+              - generic: الزاوية الحمراء
+            - generic [ref=e253] [cursor=pointer]:
+              - generic: "6"
+              - generic: الوراق
+            - generic [ref=e256] [cursor=pointer]:
+              - generic: "7"
+              - generic: إمبابة
+            - generic [ref=e259] [cursor=pointer]:
+              - generic: "8"
+              - generic: العجوزة
+            - generic [ref=e262] [cursor=pointer]:
+              - generic: "9"
+              - generic: المهندسين
+            - generic [ref=e265] [cursor=pointer]:
+              - generic: "10"
+              - generic: بولاق الدكرور
+            - generic [ref=e268] [cursor=pointer]:
+              - generic: "11"
+              - generic: كوبري 6 أكتوبر
+            - generic [ref=e271] [cursor=pointer]:
+              - generic: "12"
+              - generic: الدقي
+            - generic [ref=e274] [cursor=pointer]:
+              - generic: "13"
+              - generic: جامعة القاهرة
+            - generic [ref=e277] [cursor=pointer]:
+              - generic: "14"
+              - generic: الجيزة
+            - generic [ref=e280] [cursor=pointer]:
+              - generic: "15"
+              - generic: فيصل
+            - generic [ref=e283] [cursor=pointer]:
+              - generic: "16"
+              - generic: الأهرام
+            - generic [ref=e286] [cursor=pointer]:
+              - generic: "17"
+              - generic: المريوطية
+            - generic [ref=e289] [cursor=pointer]:
+              - generic: "18"
+              - generic: أبو الهول
+            - generic [ref=e292] [cursor=pointer]:
+              - generic: "19"
+              - generic: الهرم السياحي
+            - generic [ref=e295] [cursor=pointer]:
+              - generic: "20"
+              - generic: أكتوبر
+            - generic [ref=e298] [cursor=pointer]:
+              - generic: "21"
+              - generic: الزمالك
+            - generic [ref=e301] [cursor=pointer]:
+              - generic: "22"
+              - generic: الأوبرا
+            - generic [ref=e304] [cursor=pointer]:
+              - generic: "23"
+              - generic: كوبري قصر النيل
+            - generic [ref=e307] [cursor=pointer]:
+              - generic: "24"
+              - generic: كورنيش الزمالك
+            - generic [ref=e310] [cursor=pointer]:
+              - generic: "25"
+              - generic: بولاق
+            - generic [ref=e313] [cursor=pointer]:
+              - generic: "26"
+              - generic: رمسيس
+            - generic [ref=e316] [cursor=pointer]:
+              - generic: "27"
+              - generic: غمرة
+            - generic [ref=e319] [cursor=pointer]:
+              - generic: "28"
+              - generic: العتبة
+            - generic [ref=e322] [cursor=pointer]:
+              - generic: "29"
+              - generic: وسط البلد
+            - generic [ref=e325] [cursor=pointer]:
+              - generic: "30"
+              - generic: التحرير
+            - generic [ref=e328] [cursor=pointer]:
+              - generic: "31"
+              - generic: السادات
+            - generic [ref=e331] [cursor=pointer]:
+              - generic: "32"
+              - generic: جاردن سيتي
+            - generic [ref=e334] [cursor=pointer]:
+              - generic: "33"
+              - generic: عبد المنعم رياض
+            - generic [ref=e337] [cursor=pointer]:
+              - generic: "34"
+              - generic: العباسية
+            - generic [ref=e340] [cursor=pointer]:
+              - generic: "35"
+              - generic: مستشفى العباسية
+            - generic [ref=e343] [cursor=pointer]:
+              - generic: "36"
+              - generic: الأزهر
+            - generic [ref=e346] [cursor=pointer]:
+              - generic: "37"
+              - generic: الحسين
+            - generic [ref=e349] [cursor=pointer]:
+              - generic: "38"
+              - generic: القاهرة الفاطمية
+            - generic [ref=e352] [cursor=pointer]:
+              - generic: "39"
+              - generic: السيدة زينب
+            - generic [ref=e355] [cursor=pointer]:
+              - generic: "40"
+              - generic: الخليفة
+            - generic [ref=e358] [cursor=pointer]:
+              - generic: "41"
+              - generic: حدائق القبة
+            - generic [ref=e361] [cursor=pointer]:
+              - generic: "42"
+              - generic: الزيتون
+            - generic [ref=e364] [cursor=pointer]:
+              - generic: "43"
+              - generic: سراي القبة
+            - generic [ref=e367] [cursor=pointer]:
+              - generic: "44"
+              - generic: مصر الجديدة
+            - generic [ref=e370] [cursor=pointer]:
+              - generic: "45"
+              - generic: هليوبوليس
+            - generic [ref=e373] [cursor=pointer]:
+              - generic: "46"
+              - generic: النزهة
+            - generic [ref=e376] [cursor=pointer]:
+              - generic: "47"
+              - generic: المطار
+            - generic [ref=e379] [cursor=pointer]:
+              - generic: "48"
+              - generic: كوبري السلام
+            - generic [ref=e382] [cursor=pointer]:
+              - generic: "49"
+              - generic: مدينة نصر
+            - generic [ref=e385] [cursor=pointer]:
+              - generic: "50"
+              - generic: رابعة العدوية
+            - generic [ref=e388] [cursor=pointer]:
+              - generic: "51"
+              - generic: الطيران
+            - generic [ref=e391] [cursor=pointer]:
+              - generic: "52"
+              - generic: عباس العقاد
+            - generic [ref=e394] [cursor=pointer]:
+              - generic: "53"
+              - generic: الحسن والمأمون
+            - generic [ref=e397] [cursor=pointer]:
+              - generic: "54"
+              - generic: ألماظة
+            - generic [ref=e400] [cursor=pointer]:
+              - generic: "55"
+              - generic: مدينة نصر الجنوبية
+            - generic [ref=e403] [cursor=pointer]:
+              - generic: "56"
+              - generic: المنيل
+            - generic [ref=e406] [cursor=pointer]:
+              - generic: "57"
+              - generic: الروضة
+            - generic [ref=e409] [cursor=pointer]:
+              - generic: "58"
+              - generic: مصر القديمة
+            - generic [ref=e412] [cursor=pointer]:
+              - generic: "59"
+              - generic: فم الخليج
+            - generic [ref=e415] [cursor=pointer]:
+              - generic: "60"
+              - generic: القلعة
+            - generic [ref=e418] [cursor=pointer]:
+              - generic: "61"
+              - generic: الإمام الشافعي
+            - generic [ref=e421] [cursor=pointer]:
+              - generic: "62"
+              - generic: المقطم
+            - generic [ref=e424] [cursor=pointer]:
+              - generic: "63"
+              - generic: كورنيش المعادي
+            - generic [ref=e427] [cursor=pointer]:
+              - generic: "64"
+              - generic: المعادي
+            - generic [ref=e430] [cursor=pointer]:
+              - generic: "65"
+              - generic: المعادي الجديدة
+            - generic [ref=e433] [cursor=pointer]:
+              - generic: "66"
+              - generic: طرة
+            - generic [ref=e436] [cursor=pointer]:
+              - generic: "67"
+              - generic: حلوان
+            - generic [ref=e439] [cursor=pointer]:
+              - generic: "68"
+              - generic: دار السلام
+            - generic [ref=e442] [cursor=pointer]:
+              - generic: "69"
+              - generic: البساتين
+            - generic [ref=e445] [cursor=pointer]:
+              - generic: "70"
+              - generic: كوتسيكا
+          - generic [ref=e448]:
+            - generic: أ
+            - generic: ح
+            - generic: خ
+            - generic: ب
+            - generic: X
+    - generic [ref=e449]:
+      - generic "سجل التنقل" [ref=e450]:
+        - generic [ref=e451]: السجل
+        - generic [ref=e452]: لا حركات بعد
+      - generic [ref=e453]: اختر تذكرة ثم اضغط محطة مضيئة
+      - generic [ref=e454]:
+        - button "تاكسي ∞" [ref=e455] [cursor=pointer]:
+          - generic [ref=e456]: تاكسي
+          - generic [ref=e457]: ∞
+        - button "أتوبيس ∞" [ref=e458] [cursor=pointer]:
+          - generic [ref=e459]: أتوبيس
+          - generic [ref=e460]: ∞
+        - button "مترو ∞" [ref=e461] [cursor=pointer]:
+          - generic [ref=e462]: مترو
+          - generic [ref=e463]: ∞
+        - button "أسود 5" [ref=e464] [cursor=pointer]:
+          - generic [ref=e465]: أسود
+          - generic [ref=e466]: "5"
+        - button "مزدوجة 2 متبقية" [ref=e467] [cursor=pointer]:
+          - generic [ref=e468]: مزدوجة
+          - generic [ref=e469]: 2 متبقية
+  - status

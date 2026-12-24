@@ -11,6 +11,11 @@ copy index.html
 copy games.json
 copy version.json
 copy js/ys-platform.js
+# Android App Links verification (served from site; also keep a copy in assets for reference)
+mkdir -p "$DEST/.well-known"
+if [ -f "$ROOT/.well-known/assetlinks.json" ]; then
+  cp "$ROOT/.well-known/assetlinks.json" "$DEST/.well-known/assetlinks.json"
+fi
 copy games/car-game.html
 copy games/chess.html
 copy games/millionaire.html

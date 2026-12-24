@@ -1,11 +1,12 @@
 {
-  "version": 12,
+  "version": 13,
   "baseUrl": "https://ys-games.vercel.app/",
   "files": [
     "index.html",
     "games.json",
     "version.json",
     "js/ys-platform.js",
+    ".well-known/assetlinks.json",
     "games/car-game.html",
     "games/chess.html",
     "games/millionaire.html",

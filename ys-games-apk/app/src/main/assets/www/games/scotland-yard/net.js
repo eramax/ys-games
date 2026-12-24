@@ -24,6 +24,21 @@ export const SEAT_ROLES = Object.freeze(['x', 'blue', 'red', 'green', 'purple'])
 const AI_STEP_MS = 420;
 const PEERJS_SRC = './vendor/peerjs.min.js';
 const DEFAULT_NAME = 'لاعب';
+/** Public join URL (always HTTPS so share links open app via App Links, else browser). */
+export const PUBLIC_SHARE_BASE = 'https://ys-games.vercel.app/games/scotland-yard.html';
+
+/**
+ * Build a shareable multiplayer link. Always uses the public HTTPS origin so:
+ * - Android App Links open YS Games when installed
+ * - Browser opens the site when the app is not installed
+ * - Links work even when the host is playing inside the file:// APK WebView
+ */
+export function buildShareUrl(hostPeerId, room) {
+  const url = new URL(PUBLIC_SHARE_BASE);
+  if (hostPeerId) url.searchParams.set('host', String(hostPeerId));
+  if (room) url.searchParams.set('room', String(room));
+  return url.toString();
+}
 
 /** @type {Promise<typeof import('peerjs').default>|null} */
 let peerJsLoad = null;
@@ -553,12 +568,7 @@ export async function createHost(opts = {}) {
     getPhase: () => phase,
     getFullState: () => (gameState ? cloneState(gameState) : null),
     getShareUrl() {
-      const url = new URL(location.href);
-      url.searchParams.set('host', hostPeerId || '');
-      url.searchParams.set('room', code);
-      // Drop hash noise
-      url.hash = '';
-      return url.toString();
+      return buildShareUrl(hostPeerId || '', code);
     },
     setName(name) {
       localName = (name || DEFAULT_NAME).toString().trim().slice(0, 24) || DEFAULT_NAME;
@@ -803,11 +813,7 @@ export async function createGuest(opts = {}) {
     getPhase: () => lastLobby?.phase || (lastView ? 'playing' : 'lobby'),
     getLastView: () => lastView,
     getShareUrl() {
-      const url = new URL(location.href);
-      url.searchParams.set('host', hostPeerId);
-      if (lastLobby?.roomCode) url.searchParams.set('room', lastLobby.roomCode);
-      url.hash = '';
-      return url.toString();
+      return buildShareUrl(hostPeerId, lastLobby?.roomCode || null);
     },
     setName(name) {
       localName = (name || DEFAULT_NAME).toString().trim().slice(0, 24) || DEFAULT_NAME;

@@ -68,13 +68,27 @@
       return YSSave.getMeta().cachedVersion ?? null;
     },
 
+    /** Canonical remote manifest — never use relative path (file:// cache would compare to itself). */
+    REMOTE_VERSION_URL: 'https://ys-games.vercel.app/version.json',
+
     async checkForUpdate(remoteVersionUrl) {
       if (!YSApp.isOnline()) return { updateAvailable: false };
+      const url = remoteVersionUrl || YSApp.REMOTE_VERSION_URL;
       try {
-        const res = await fetch(remoteVersionUrl + (remoteVersionUrl.includes('?') ? '&' : '?') + 't=' + Date.now());
+        // Prefer absolute remote URL when running in the APK file:// WebView
+        const isRelative = !/^https?:\/\//i.test(url);
+        const fetchUrl = (isRelative && YSApp.isApp())
+          ? YSApp.REMOTE_VERSION_URL
+          : url;
+        const res = await fetch(fetchUrl + (fetchUrl.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+          cache: 'no-store'
+        });
         if (!res.ok) return { updateAvailable: false };
         const remote = await res.json();
-        const local = YSApp.getCachedVersion();
+        let local = YSApp.getCachedVersion();
+        if (local == null && global.AndroidBridge?.getCachedVersion) {
+          try { local = global.AndroidBridge.getCachedVersion(); } catch (_) { /* ignore */ }
+        }
         return {
           updateAvailable: remote.version > (local || 0),
           remoteVersion: remote.version,
@@ -91,6 +105,11 @@
         return true;
       }
       return false;
+    },
+
+    setMeta(patch) {
+      if (global.YSSave?.setMeta) return global.YSSave.setMeta(patch);
+      return patch;
     },
 
     onUpdateProgress(cb) {

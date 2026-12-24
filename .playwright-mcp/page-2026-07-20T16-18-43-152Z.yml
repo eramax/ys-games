@@ -1,0 +1,15 @@
+- generic [active] [ref=f3e1]:
+  - region "القائمة" [ref=f3e2]:
+    - generic [ref=f3e3]:
+      - generic [ref=f3e4]: خريطة القاهرة
+      - generic [ref=f3e5]: 🕵️
+      - heading "اسكتلاند يارد · القاهرة" [level=1] [ref=f3e6]
+      - paragraph [ref=f3e7]: مطاردة بوليسيّة عبر النيل ووسط البلد — اضغط المحطات المضيئة للتنقل
+      - generic [ref=f3e8]:
+        - 'button "تدريب: أنا السيد X" [ref=f3e9] [cursor=pointer]'
+        - 'button "تدريب: أنا محقق" [ref=f3e10] [cursor=pointer]'
+        - button "لعب جماعي · رابط مشاركة" [ref=f3e11] [cursor=pointer]
+        - generic [ref=f3e12]:
+          - button "كيف تلعب" [ref=f3e13] [cursor=pointer]
+          - button "رجوع" [ref=f3e14] [cursor=pointer]
+  - status
